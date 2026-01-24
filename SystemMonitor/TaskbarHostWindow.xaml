@@ -1,0 +1,22 @@
+<Window x:Class="SystemMonitor.TaskbarHostWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="System Monitor Taskbar"
+        Width="320"
+        Height="160"
+        WindowStyle="None"
+        AllowsTransparency="True"
+        Background="#111827"
+        ShowInTaskbar="True"
+        ShowActivated="False"
+        ResizeMode="NoResize"
+        WindowStartupLocation="Manual"
+        Top="-10000"
+        Left="-10000"
+        Opacity="1">
+    <Border Background="#111827" CornerRadius="10" BorderBrush="#1F2937" BorderThickness="1" Padding="10">
+        <Grid>
+            <Image x:Name="PreviewImage" Stretch="Uniform"/>
+        </Grid>
+    </Border>
+</Window>
