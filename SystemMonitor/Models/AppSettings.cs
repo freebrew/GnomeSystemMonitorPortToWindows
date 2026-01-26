@@ -8,7 +8,6 @@ namespace SystemMonitor.Models
         public bool ShowMemory { get; set; } = true;
         public bool ShowNetwork { get; set; } = true;
         public bool ShowDisk { get; set; } = true;
-        public string PreferredGpuLuid { get; set; } = string.Empty;
         public string Theme { get; set; } = "Dark";
     }
 }

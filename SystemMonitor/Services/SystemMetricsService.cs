@@ -26,7 +26,6 @@ namespace SystemMonitor.Services
         private long _totalMemory;
         private D3DKMTGpuMonitor _d3dkmtMonitor;
 
-        public string PreferredGpuLuid { get; set; }
 
         public SystemMetricsService()
         {
@@ -319,26 +318,6 @@ namespace SystemMonitor.Services
                 return Math.Clamp(fallbackTotal, 0, 100);
             }
 
-            if (!string.IsNullOrWhiteSpace(PreferredGpuLuid)
-                && _gpuCountersByLuid.TryGetValue(PreferredGpuLuid, out var preferredCounters))
-            {
-                activeLuid = PreferredGpuLuid;
-                dedicatedUsageBytes = GetDedicatedUsageBytes(PreferredGpuLuid);
-                var values = preferredCounters.Select(c => c.NextValue()).ToList();
-                var preferredMaxUsage = values.Count > 0 ? values.Max() : 0;
-                var avgUsage = values.Count > 0 ? values.Average() : 0;
-                var nonZeroCount = values.Count(v => v > 1);
-
-                Debug.WriteLine($"GPU Tracking: Preferred={PreferredGpuLuid}, Counters={preferredCounters.Count}, Max={preferredMaxUsage:F1}%, Avg={avgUsage:F1}%, NonZero={nonZeroCount}");
-                if (nonZeroCount > 0)
-                {
-                    var topValues = string.Join(", ", values.Where(v => v > 5).OrderByDescending(v => v).Take(5).Select(v => $"{v:F1}%"));
-                    Debug.WriteLine($"  Top active engines: {topValues}");
-                }
-
-                return Math.Clamp(preferredMaxUsage, 0, 100);
-            }
-
             var usage = SelectActiveGpuAdapter(out activeLuid, out dedicatedUsageBytes);
             return Math.Clamp(usage, 0, 100);
         }
@@ -490,58 +469,6 @@ namespace SystemMonitor.Services
             return _gpuDedicatedUsageByLuid.TryGetValue(luid, out var counter)
                 ? (long)counter.NextValue()
                 : 0;
-        }
-
-        public List<GpuAdapterOption> GetGpuAdapterOptions()
-        {
-            var options = new List<GpuAdapterOption>
-            {
-                new GpuAdapterOption { Luid = string.Empty, DisplayName = "Auto (Most active)" }
-            };
-
-            if (_gpuCountersByLuid == null || _gpuCountersByLuid.Count == 0)
-                return options;
-
-            foreach (var luid in _gpuCountersByLuid.Keys)
-            {
-                var label = GetGpuLabel(luid);
-                options.Add(new GpuAdapterOption
-                {
-                    Luid = luid,
-                    DisplayName = label
-                });
-            }
-
-            return options;
-        }
-
-        private string GetGpuLabel(string luid)
-        {
-            var label = "GPU";
-            if (!string.IsNullOrWhiteSpace(luid))
-            {
-                if (_gpuIsNvidiaByLuid != null
-                    && _gpuIsNvidiaByLuid.TryGetValue(luid, out var isNvidia)
-                    && isNvidia)
-                {
-                    label = "NVIDIA";
-                }
-                else if (_gpuIsIntelByLuid != null
-                    && _gpuIsIntelByLuid.TryGetValue(luid, out var isIntel)
-                    && isIntel)
-                {
-                    label = "Intel";
-                }
-                else if (_gpuIsAmdByLuid != null
-                    && _gpuIsAmdByLuid.TryGetValue(luid, out var isAmd)
-                    && isAmd)
-                {
-                    label = "AMD";
-                }
-            }
-
-            var suffix = string.IsNullOrWhiteSpace(luid) ? "" : $" ({ShortLuid(luid)})";
-            return $"{label} GPU{suffix}";
         }
 
         private static bool IsNvidiaInstance(string instanceName)

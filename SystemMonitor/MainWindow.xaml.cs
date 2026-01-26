@@ -547,7 +547,7 @@ return Imaging.CreateBitmapSourceFromHBitmap(hBitmap, IntPtr.Zero, Int32Rect.Emp
         {
             try
             {
-                var settingsWindow = new SettingsWindow(_settingsService, _metricsService.GetGpuAdapterOptions());
+                var settingsWindow = new SettingsWindow(_settingsService);
 
                 if (IsVisible)
                 {
@@ -597,7 +597,6 @@ return Imaging.CreateBitmapSourceFromHBitmap(hBitmap, IntPtr.Zero, Int32Rect.Emp
             var settings = _settingsService.LoadSettings();
             StartupMenuItem.IsChecked = settings.StartWithWindows;
             _updateTimer.Interval = TimeSpan.FromSeconds(settings.UpdateInterval);
-            _metricsService.PreferredGpuLuid = settings.PreferredGpuLuid;
         }
 
         protected override void OnClosed(EventArgs e)
