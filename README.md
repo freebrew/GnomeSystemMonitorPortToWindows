@@ -31,7 +31,7 @@ The application displays real-time graphs for:
 
 1. **Clone the repository**
    ```bash
-   git clone <repository-url>
+   git clone https://github.com/freebrew/GnomeSystemMonitorPortToWindows.git
    cd GnomeSystemMonitorPortToWindows
    ```
 
@@ -85,18 +85,22 @@ The output will be in `SystemMonitor/bin/Release/net8.0-windows/win-x64/publish/
 ### Project Structure
 ```
 SystemMonitor/
-├── Models/               # Data models
-│   ├── SystemMetrics.cs  # Metrics data structure
-│   └── AppSettings.cs    # Application settings
-├── Services/             # Business logic
-│   ├── SystemMetricsService.cs  # Performance counter management
-│   └── SettingsService.cs       # Settings persistence
-├── Styles/               # UI themes
-│   └── DarkTheme.xaml    # Dark theme resources
-├── Resources/            # Icons and assets
-├── MainWindow.xaml       # Main UI
-├── SettingsWindow.xaml   # Settings UI
-└── App.xaml              # Application entry point
+├── Models/                    # Data models
+│   ├── SystemMetrics.cs       # Metrics data structure
+│   ├── AppSettings.cs         # Application settings
+│   └── GpuAdapterOption.cs    # GPU adapter selection model
+├── Services/                  # Business logic
+│   ├── SystemMetricsService.cs    # Performance counter management
+│   ├── SettingsService.cs         # Settings persistence
+│   └── D3DKMTGpuMonitor.cs        # GPU monitoring via D3DKMT API
+├── Styles/                    # UI themes
+│   └── DarkTheme.xaml         # Dark theme resources
+├── Resources/                 # Icons and assets
+├── MainWindow.xaml            # Main popup UI with charts
+├── SettingsWindow.xaml        # Settings UI
+├── TaskbarGraphWindow.xaml    # Taskbar mini-chart icons
+├── TaskbarHostWindow.xaml     # Taskbar thumbnail host
+└── App.xaml                   # Application entry point
 ```
 
 ### Key Technologies
@@ -128,6 +132,7 @@ Default configuration:
   "ShowMemory": true,
   "ShowNetwork": true,
   "ShowDisk": true,
+  "PreferredGpuLuid": "",
   "Theme": "Dark"
 }
 ```
@@ -165,7 +170,9 @@ GPL-3.0 License - See LICENSE file for details
 
 ### Version 1.0.0
 - Initial release
-- Real-time CPU, Memory, Network, and Disk monitoring
+- Real-time CPU, Memory, Network, Disk, and GPU monitoring
+- GPU adapter selection (NVIDIA, AMD, Intel support)
+- Taskbar mini-chart icons with live graphs
 - System tray integration
 - Settings management
 - Auto-start support
