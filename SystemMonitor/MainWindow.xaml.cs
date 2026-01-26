@@ -50,8 +50,6 @@ namespace SystemMonitor
         private TaskbarHostWindow _taskbarHostWindowNet;
         private TaskbarHostWindow _taskbarHostWindowGpu;
         private bool _isVisible = false;
-        private bool _benchmarkMode = false;
-        private double _benchmarkPhase = 0;
         private DateTime _ignoreDeactivateUntil;
 
         public Func<double, string> PercentFormatter { get; set; }
@@ -222,9 +220,7 @@ namespace SystemMonitor
 
         private void UpdateTimer_Tick(object sender, EventArgs e)
         {
-            var metrics = _benchmarkMode
-                ? BuildBenchmarkMetrics(_metricsService.GetCurrentMetrics())
-                : _metricsService.GetCurrentMetrics();
+            var metrics = _metricsService.GetCurrentMetrics();
 
             AddDataPoint(_cpuValues, metrics.CpuUsage);
             AddDataPoint(_memoryValues, metrics.MemoryUsage);
@@ -595,48 +591,6 @@ return Imaging.CreateBitmapSourceFromHBitmap(hBitmap, IntPtr.Zero, Int32Rect.Emp
             TrayIcon.Dispose();
             System.Windows.Application.Current.Shutdown();
         }
-
-        private void MenuBenchmark_Click(object sender, RoutedEventArgs e)
-        {
-            if (sender is MenuItem menuItem)
-            {
-                _benchmarkMode = menuItem.IsChecked;
-                _benchmarkPhase = 0;
-            }
-        }
-
-        private SystemMetrics BuildBenchmarkMetrics(SystemMetrics baseMetrics)
-        {
-            _benchmarkPhase += 0.2;
-
-            var cpu = 50 + (Math.Sin(_benchmarkPhase) * 45);
-            var mem = 40 + (Math.Sin(_benchmarkPhase * 0.6 + 1.2) * 35);
-            var gpu = 35 + (Math.Sin(_benchmarkPhase * 1.4 + 2.1) * 45);
-
-            var netWave = Math.Abs(Math.Sin(_benchmarkPhase * 1.7));
-            var diskWave = Math.Abs(Math.Sin(_benchmarkPhase * 1.2 + 0.8));
-
-            var maxNet = 60 * 1024 * 1024.0;
-            var maxDisk = 80 * 1024 * 1024.0;
-
-            var metrics = new SystemMetrics
-            {
-                CpuUsage = Math.Clamp(cpu, 0, 100),
-                MemoryUsage = Math.Clamp(mem, 0, 100),
-                MemoryTotalBytes = baseMetrics.MemoryTotalBytes > 0 ? baseMetrics.MemoryTotalBytes : 16L * 1024 * 1024 * 1024,
-                MemoryUsedBytes = 0,
-                NetworkDownload = maxNet * netWave,
-                NetworkUpload = maxNet * (1 - netWave) * 0.7,
-                DiskRead = maxDisk * diskWave,
-                DiskWrite = maxDisk * (1 - diskWave) * 0.5,
-                DiskUsage = Math.Clamp(25 + (Math.Sin(_benchmarkPhase * 1.1 + 0.2) * 65), 0, 100),
-                GpuUsage = Math.Clamp(gpu, 0, 100)
-            };
-
-            metrics.MemoryUsedBytes = (long)(metrics.MemoryTotalBytes * (metrics.MemoryUsage / 100.0));
-            return metrics;
-        }
-
 
         private void LoadSettings()
         {
