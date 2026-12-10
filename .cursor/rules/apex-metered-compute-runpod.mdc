@@ -1,0 +1,23 @@
+---
+description: Guardrails for RunPod GPU pods, runpodctl CLI, and metered cloud compute across Apex Ops projects
+alwaysApply: false
+---
+
+# Metered Compute & RunPod Guardrails
+
+Starting RunPod GPU time is `metered_usage` under `spend_money` in Bruno's autonomy policy ([`apex-autonomy-policy.mdc`](./apex-autonomy-policy.mdc)).
+
+## Approval Gate
+
+- **Ask Bruno before starting billable GPU time**: creating pods, starting stopped pods, launching remote GPU training/inference runs, or provisioning billable serverless endpoints all wait for Bruno's approval first.
+- **Ask Bruno before deleting persistent resources**: deleting a network volume or terminating a pod that still holds uncollected artifacts is `delete` and waits for Bruno.
+- **Exception**: Bruno's existing scheduled pipelines carry on as they are.
+- **Allowed without approval**: read-only diagnostics (`runpodctl version`, `runpodctl user`, `runpodctl gpu list`, `runpodctl pod list`, `runpodctl billing pods`, `runpodctl ssh info <pod-id>`) and stopping an idle pod whose artifacts are already collected to prevent runaway spend.
+
+## Secret & Access Hygiene
+
+- Never print or log `RUNPOD_API_KEY`, bearer tokens, or SSH private keys.
+- Inject SSH public keys (`PUBLIC_KEY`) via the RunPod template or RunPod Secrets (`{{ RUNPOD_SECRET_PUBLIC_KEY }}`), never hardcoded in repository code.
+- Always set an explicit idle timeout and state the GPU hourly rate and cap when requesting approval.
+
+Use [apex-runpod-ops](../skills/apex-runpod-ops/SKILL.md) for workflows and [apex-approval-request](../skills/apex-approval-request/SKILL.md) to draft the spend approval request.

@@ -1,0 +1,28 @@
+---
+description: Verify before shipping, commit finished work promptly, and keep releases traceable
+alwaysApply: true
+---
+
+# Commit Cadence & Verification Gate
+
+## Verify Before Publish
+
+- Run the project's verification checks (unit tests, lint, type-check, build, and secret scan) before committing, deploying, or publishing.
+- Never publish or deploy an unverified or failing checkpoint.
+- Report plainly what was verified and what could not be checked in the current environment (for example: no macOS runner for an iOS archive, no physical Android device, or dry-run only).
+
+## Commit Discipline
+
+- Commit each coherent feature or fix promptly as soon as its focused tests pass.
+- Always commit before any website deploy, Google Play upload, App Store build, or browser extension publish so the shipped artifact traces directly to a clean commit.
+- Keep changelogs and store release notes in versioned files under `markdown/` (such as `markdown/CHANGELOG.md` and `markdown/releases/<version>.txt`); never type public release notes inline on a command line.
+- Tag store releases cleanly (for example `v<version>+<code>`) and push both the branch and the tag after upload confirmation.
+
+## Failure Discipline
+
+- Never blind-retry a failing deploy, store upload, or remote login. Gather evidence first (logs, exit codes, remote track/status query), fix the root cause, and then re-run.
+- When a repository defines its own domain rules or release skills, follow them together with these shared baselines:
+  - Site deploys: [apex-site-deploy-ssh](../skills/apex-site-deploy-ssh/SKILL.md)
+  - Google Play releases: [apex-play-release](../skills/apex-play-release/SKILL.md)
+  - Android emulator proof: [apex-android-verify](../skills/apex-android-verify/SKILL.md)
+  - Browser extension publishing: [apex-extension-publish](../skills/apex-extension-publish/SKILL.md)

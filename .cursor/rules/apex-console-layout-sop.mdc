@@ -1,0 +1,38 @@
+---
+description: Console ML Workflows, clean repository layout, and wizard-style CLI SOP across Apex Ops projects
+alwaysApply: true
+---
+
+# Console Workflow & Repo Layout SOP
+
+Every new script, CLI tool, ML pipeline, and repository follows Bruno's layout and console UX standard. For full templates and checklists, see [apex-console-wizard-sop](../skills/apex-console-wizard-sop/SKILL.md).
+
+## Clean Repository Root
+
+Keep the repository root limited to:
+
+- Top-level entry launchers: `run_workflow.sh`, `run_workflow.ps1` (and optional `run_<task>.sh` / `run_<task>.ps1`).
+- Dotfiles and tooling folders: `.env` (gitignored), `.env.example`, `.gitignore`, `.gitattributes`, `.editorconfig`, `.ruff.toml`, `.github/`, `.cursor/`, `.grok/`, `.cursor-plugin/`.
+
+Do not place business logic, `README.md` (put it in `.github/README.md`), `AGENTS.md`, `Dockerfile`, `docker-compose.yml`, logs, models, or large data files in the repo root.
+
+## Standard Subdirectories
+
+| Directory | Contents |
+| --- | --- |
+| `src/` | Core code (`src/python/`, `src/js/`, `src/plugins/`, etc.) |
+| `config/` | YAML/JSON configuration files (`default.yaml`, `policy.yaml`, etc.) |
+| `docker/` | `Dockerfile`, `docker-compose*.yml` (mount `src/`, `config/`, `logs/`, `data/`, `models/`, `reports/`) |
+| `markdown/` | Runbooks, SOPs, changelogs, release notes |
+| `logs/`, `data/`, `models/`, `reports/` | Runtime artifacts (gitignored) |
+
+## Wizard-Style Console UX
+
+For any multi-step ops, data, training, or deployment workflow:
+
+- **Single entrypoint** with numbered steps, `--dry-run` (validate and show planned actions without mutating or running heavy work), `--step-from=<STEP>`, and `--yes`.
+- **Fail-fast Step 1 validation**: check paths, config ranges, credentials (names only, never values), and hardware before starting heavy work.
+- **Single confirmation**: show a concise plan summary and ask once at the start (skip on `--dry-run` or `--yes`; abort cleanly on non-TTY without `--yes`).
+- **Progress lines**: any loop lasting longer than ~1 second updates a single `\r` line showing `[STEP x/y] <task> [ current/total ] [ NN% ] <throughput> <metrics>` and ends with a newline.
+- **Structured summaries**: print a banner header (project, run ID, timestamp, mode/device/backend, step list), per-step header and summary (duration, counts, errors), and a final `RUN COMPLETE | Status: SUCCESS` or `RUN FAILED DURING: [STEP x/y] ...` block naming the error, context, log file path, and recovery tip.
+- **Explicit fallbacks**: log and print any hardware/resource fallback (for example CUDA to CPU when configured, or smaller batch-size tips on OOM).

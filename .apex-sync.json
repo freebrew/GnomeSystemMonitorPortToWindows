@@ -1,0 +1,17 @@
+{
+  "conflicts": [],
+  "files": {
+    ".cursor/hooks/guard-shell.sh": "9d595f8524cb7e621dee21383891b9fb7e3b8e123c3709059666dacb648baa03",
+    ".cursor/rules/apex-autonomy-policy.mdc": "24796fd698e5e9dd9e8e48c32b2d212dde6692957da0958d127637ae40729f26",
+    ".cursor/rules/apex-commit-and-verify.mdc": "8c17bc5613e79d6d1781a0c387020171829b1bf97f50471c47da978cc99f46cc",
+    ".cursor/rules/apex-console-layout-sop.mdc": "4eace7e1eeddc4db2b5e507e3bcc7c3657b03cdbd6d5c34fe78e45a93c9a0d57",
+    ".cursor/rules/apex-metered-compute-runpod.mdc": "3f04cb3b70142502ee4243fb0566e3cd4bba617c91e7e7b87d5124ff7d265ddd",
+    ".cursor/rules/apex-secrets-hygiene.mdc": "7e9768ce2ca62f724adc17fda3089504b72fc4e31b849f11f904779ee2feccc8",
+    ".cursor/rules/apex-server-access.mdc": "46b50b2f25e62c77ff2f62b373198971714b69bc02f4bcb642dade4ed92f761e"
+  },
+  "plugin": "apex-core",
+  "plugin_version": "0.1.0",
+  "schema_version": 1,
+  "source_commit": "5d641812b87b3594e634d8454f8d37609ba29daa",
+  "source_repo": "freebrew/apex-ops"
+}

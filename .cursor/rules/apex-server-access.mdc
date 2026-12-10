@@ -1,0 +1,27 @@
+---
+description: Virtualmin Pro (ns1) limited-account access, SSH safety, and what a cloud agent may hold
+alwaysApply: true
+---
+
+# Apex Ops Server Access
+
+## Virtualmin Pro (`ns1.agent-swarm.net`)
+
+- **Dedicated limited non-root account only**: server-administration work on `ns1` runs through the dedicated non-root Virtualmin account and its root-owned allow-listed wrapper over SSH (or local wrapper on `ns1`).
+- **Never use `root` or the master-administrator login**: do not call `/virtual-server/remote.cgi` and do not use `VIRTUALMIN_PRO_ADMIN*` credentials.
+- **Respect the allow-list**: never widen `sudo` rules, wrapper allow-lists, or `authorized_keys` command restrictions to bypass a refusal. If a blocked action (`delete-*`, `disable-feature`, `restore-domain`, server-wide config) is needed, draft an approval request using [apex-approval-request](../skills/apex-approval-request/SKILL.md) with the exact command for Bruno to run.
+- **Existing workers on `ns1`**: keep existing project workers scoped to project tasks inside their own directories; route server-level changes through the limited Virtualmin account.
+
+## SSH Safety & Lockout Prevention
+
+- **Stop after one authentication failure**: never retry SSH or Virtualmin logins in a loop. Repeated failed logins get the source IP blocked on `ns1` for hours. Fix the key/config locally first, then try once.
+- **Pin host keys**: always verify against a pinned `known_hosts` file. If a host key changes, stop immediately and report the mismatch to Bruno instead of accepting it blindly.
+- **Per-site restricted deploy keys**: file deploys to `public_html` use per-site `rrsync` keys restricted to that site's directory — never a general shell, never `--delete`, and never touching Virtualmin-managed paths (`icon`, `awstats-icon`, `awstatsicons`, `cgi-bin`, `stats`, `awstats`). Follow [apex-site-deploy-ssh](../skills/apex-site-deploy-ssh/SKILL.md).
+
+## Cloud Agents
+
+- **Read-level material only**: a cloud agent may hold the grok-cloud SSH key for the limited Virtualmin account and a Cloudflare DNS-edit token for `agent-swarm.net`. It does not hold keystores, store-upload credentials, or an Owner key.
+- **Restricted SSH**: one key, pinned host key, and stop after one authentication failure. Never a root login, and never the master-administrator account.
+- **No publish or spend keys on an agent**: store publish credentials, git write tokens, RunPod keys, and paid model or voice API keys stay on GitHub Actions or with Bruno. They are not written into an agent environment.
+- **The live ns1 read is Bruno's**: `harvest-ns1` compares and writes nothing. A cloud agent does not run the live read.
+- **The old Hermes ports stay closed**: Hostinger still has a recorded bookmark for that host. API port `8642` and dashboard port `9119` stay off the public internet. This setup does not call them and does not give an agent a Hermes key.

@@ -1,0 +1,52 @@
+---
+description: "Apex Ops autonomy and approval policy (freebrew): act autonomously on tests, commits, deploys, store releases, YouTube publishing, and DNS changes; always ask Bruno before deleting or spending money (including metered usage)"
+alwaysApply: true
+---
+
+# Apex Ops Autonomy Policy
+
+Follow Bruno Brottes's autonomy policy (`config/policy.yaml` in `freebrew/apex-ops`).
+
+## Policy Matrix
+
+| Policy group | Canonical keys | Behavior |
+| --- | --- | --- |
+| `no_approval` | `production_store_release`, `store_review_submission`, `public_youtube_publish`, `dns_change` | Run autonomously once the project's `verify` checks pass |
+| `always_approval` | `delete`, `spend_money` | Stop and wait for Bruno's explicit approval first |
+| `spend_money_includes` | `purchase`, `metered_usage` | Both purchases and starting metered usage count as `spend_money` |
+
+**Precedence:** `always_approval` always wins over `no_approval`. For example, updating or removing one DNS record is a `dns_change`, while removing the DNS zone itself is a `delete`; a store submission that incurs a fee is `spend_money`.
+
+## Runs Without Asking (`no_approval`)
+
+- Commits, pull requests, merges, CI runs, and test suites.
+- Site deploys over SSH/rsync with a backup, health check, and rollback path.
+- Uploads to test tracks (Google Play internal/closed/beta) and TestFlight.
+- `production_store_release`: production releases on Google Play and the App Store (use staged rollout where supported).
+- `store_review_submission`: submitting builds and extensions for store review (Google Play, App Store Connect, Chrome Web Store, Microsoft Edge Add-ons).
+- `public_youtube_publish`: publishing public YouTube videos and metadata updates.
+- `dns_change`: creating, updating, or removing individual DNS records (followed by a DNS lookup check).
+
+Never publish before the project's verification suite (`verify`) passes.
+
+## Always Wait for Bruno (`always_approval`)
+
+### `delete` — Sites, Domains, or Data
+
+- Virtualmin `delete-*` commands (`delete-domain`, `delete-database`, `delete-user`, etc.), `disable-feature` (drops attached databases, mail, or DNS zones), and `restore-domain` (overwrites live data).
+- Deleting a DNS zone, GitHub repository, YouTube video, app or store listing, Google Cloud project, Hostinger VPS or snapshot, or RunPod network volume.
+- Passing `--delete` to `rsync` against a live site directory (`public_html`).
+
+### `spend_money` — Purchases and Metered Usage
+
+- `purchase`: registering, renewing, or transferring domains; upgrading or purchasing Hostinger plans; enabling Google Cloud billing or provisioning paid cloud resources; ad spend; paid licences.
+- `metered_usage`: starting RunPod GPU time or making paid model, voice, or media API calls using keys from `.env` (for example RunPod, ElevenLabs, Anthropic, OpenAI, OpenRouter, Comfy, Black Forest Labs, Eromify).
+
+### Explicit Scope Boundaries
+
+- **Existing scheduled pipelines** (such as `ai_my_lullabuy`'s nightly workflow) carry on as they are without interruption.
+- **Agent runtime model usage** (Grok Build, Cursor cloud agents, and the model backing Hermes itself) is not gated by `metered_usage` — the rule covers paid calls agents initiate with keys from `.env`.
+
+## When Approval Is Required
+
+Stop before executing the action and use the [apex-approval-request](../skills/apex-approval-request/SKILL.md) skill to present the exact command or API call, target, estimated cost or impact, and reason. Wait on the Project's task board or for Bruno's reply before proceeding. For GPU compute diagnostics and approval framing, see [apex-runpod-ops](../skills/apex-runpod-ops/SKILL.md).
