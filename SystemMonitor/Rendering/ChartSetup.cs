@@ -1,9 +1,11 @@
 using System;
+using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Globalization;
 using System.Linq;
 using System.Windows.Media;
 using LiveChartsCore;
+using LiveChartsCore.Measure;
 using LiveChartsCore.SkiaSharpView;
 using LiveChartsCore.SkiaSharpView.Painting;
 using LiveChartsCore.SkiaSharpView.WPF;
@@ -18,12 +20,25 @@ internal static class ChartSetup
 
     internal sealed record Line(string Name, SKColor Color, Func<double, string> Format)
     {
+        private readonly Queue<double> _history = new(Enumerable.Repeat(0d, DataPoints));
+
+        /// <summary>What the chart draws. Only changes on <see cref="Refresh"/>.</summary>
         public ObservableCollection<double> Values { get; } = new(Enumerable.Repeat(0d, DataPoints));
 
         public void Push(double value)
         {
-            Values.Add(value);
-            Values.RemoveAt(0);
+            _history.Enqueue(value);
+            _history.Dequeue();
+        }
+
+        /// <summary>Copies the history to the chart. Skipped while hidden, because charts redraw on change.</summary>
+        public void Refresh()
+        {
+            var index = 0;
+            foreach (var value in _history)
+            {
+                Values[index++] = value;
+            }
         }
     }
 
@@ -53,6 +68,7 @@ internal static class ChartSetup
         chart.XAxes = new[] { new Axis { IsVisible = false, ShowSeparatorLines = false } };
 
         chart.Background = Brushes.Transparent;
+        chart.DrawMargin = new Margin(2);
 
         // Animating a graph that changes every second costs CPU for no benefit.
         chart.AnimationsSpeed = TimeSpan.Zero;

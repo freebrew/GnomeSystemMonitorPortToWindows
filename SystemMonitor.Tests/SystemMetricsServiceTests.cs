@@ -18,6 +18,7 @@ public sealed class SystemMetricsServiceTests
         Assert.InRange(metrics.CpuUsage, 0, 100);
         Assert.InRange(metrics.DiskUsage, 0, 100);
         Assert.InRange(metrics.GpuUsage, 0, 100);
+        Assert.InRange(metrics.NpuUsage, 0, 100);
         Assert.InRange(metrics.MemoryUsage, 1, 100);
         Assert.True(metrics.MemoryTotalBytes > metrics.MemoryUsedBytes);
         Assert.True(metrics.NetworkDownload >= 0);

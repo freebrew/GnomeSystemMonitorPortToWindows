@@ -1,7 +1,6 @@
 using System.Reflection;
 using System.Windows;
 using System.Windows.Input;
-using SystemMonitor.Models;
 using SystemMonitor.Services;
 
 namespace SystemMonitor;
@@ -10,7 +9,7 @@ public partial class SettingsWindow : Window
 {
     private readonly SettingsService _settingsService;
 
-    internal SettingsWindow(SettingsService settingsService)
+    internal SettingsWindow(SettingsService settingsService, bool hasNpu)
     {
         InitializeComponent();
         _settingsService = settingsService;
@@ -23,20 +22,23 @@ public partial class SettingsWindow : Window
         ShowNetworkCheckBox.IsChecked = settings.ShowNetwork;
         ShowDiskCheckBox.IsChecked = settings.ShowDisk;
         ShowGpuCheckBox.IsChecked = settings.ShowGpu;
+        ShowNpuCheckBox.IsChecked = settings.ShowNpu;
+        ShowNpuCheckBox.Visibility = hasNpu ? Visibility.Visible : Visibility.Collapsed;
         VersionText.Text = $"Version {Assembly.GetExecutingAssembly().GetName().Version?.ToString(3)}";
     }
 
     private void SaveButton_Click(object sender, RoutedEventArgs e)
     {
-        var saved = _settingsService.Save(new AppSettings
-        {
-            UpdateInterval = (int)UpdateIntervalSlider.Value,
-            ShowCpu = ShowCpuCheckBox.IsChecked == true,
-            ShowMemory = ShowMemoryCheckBox.IsChecked == true,
-            ShowNetwork = ShowNetworkCheckBox.IsChecked == true,
-            ShowDisk = ShowDiskCheckBox.IsChecked == true,
-            ShowGpu = ShowGpuCheckBox.IsChecked == true,
-        });
+        // Start from what is on disk so that settings the dialog does not show are kept.
+        var settings = _settingsService.Load();
+        settings.UpdateInterval = (int)UpdateIntervalSlider.Value;
+        settings.ShowCpu = ShowCpuCheckBox.IsChecked == true;
+        settings.ShowMemory = ShowMemoryCheckBox.IsChecked == true;
+        settings.ShowNetwork = ShowNetworkCheckBox.IsChecked == true;
+        settings.ShowDisk = ShowDiskCheckBox.IsChecked == true;
+        settings.ShowGpu = ShowGpuCheckBox.IsChecked == true;
+        settings.ShowNpu = ShowNpuCheckBox.IsChecked == true;
+        var saved = _settingsService.Save(settings);
         var startupSet = StartupRegistration.TrySet(StartWithWindowsCheckBox.IsChecked == true);
 
         if (!saved || !startupSet)

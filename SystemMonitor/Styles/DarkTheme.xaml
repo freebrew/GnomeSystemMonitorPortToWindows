@@ -9,31 +9,32 @@
                      Opacity="0.5" 
                      Color="Black"/>
 
-    <Style x:Key="MetricCard" TargetType="Border">
+    <Style x:Key="CardBorder" TargetType="Border">
         <Setter Property="Background" Value="#2D2D30"/>
         <Setter Property="CornerRadius" Value="8"/>
-        <Setter Property="Padding" Value="15"/>
-        <Setter Property="Margin" Value="0,0,0,15"/>
+        <Setter Property="Padding" Value="10,8"/>
+        <Setter Property="Margin" Value="3"/>
         <Setter Property="BorderBrush" Value="#3F3F46"/>
         <Setter Property="BorderThickness" Value="1"/>
     </Style>
 
-    <Style x:Key="MetricTitle" TargetType="TextBlock">
-        <Setter Property="Foreground" Value="#E0E0E0"/>
-        <Setter Property="FontSize" Value="14"/>
+    <Style x:Key="CardTitle" TargetType="TextBlock">
+        <Setter Property="Foreground" Value="#9CA3AF"/>
+        <Setter Property="FontSize" Value="11"/>
         <Setter Property="FontWeight" Value="SemiBold"/>
-        <Setter Property="Margin" Value="0,0,0,10"/>
     </Style>
 
-    <Style x:Key="MetricChart" TargetType="FrameworkElement">
-        <Setter Property="Height" Value="140"/>
-        <Setter Property="Margin" Value="0,5"/>
+    <Style x:Key="CardValue" TargetType="TextBlock">
+        <Setter Property="Foreground" Value="#F0F0F0"/>
+        <Setter Property="FontSize" Value="18"/>
+        <Setter Property="FontWeight" Value="SemiBold"/>
+        <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
     </Style>
 
-    <Style x:Key="MetricValue" TargetType="TextBlock">
-        <Setter Property="Foreground" Value="#B0B0B0"/>
-        <Setter Property="FontSize" Value="12"/>
-        <Setter Property="Margin" Value="0,5,0,0"/>
+    <Style x:Key="CardDetail" TargetType="TextBlock">
+        <Setter Property="Foreground" Value="#9CA3AF"/>
+        <Setter Property="FontSize" Value="10"/>
+        <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
     </Style>
 
     <Style x:Key="TitleBarButton" TargetType="Button">
@@ -156,28 +157,4 @@
         <Setter Property="FontSize" Value="14"/>
         <Setter Property="FontWeight" Value="SemiBold"/>
     </Style>
-
-    <!-- Slim dark scrollbar; the app only scrolls vertically. -->
-    <Style TargetType="ScrollBar">
-        <Setter Property="Width" Value="8"/>
-        <Setter Property="MinWidth" Value="8"/>
-        <Setter Property="Template">
-            <Setter.Value>
-                <ControlTemplate TargetType="ScrollBar">
-                    <Track x:Name="PART_Track" IsDirectionReversed="True">
-                        <Track.Thumb>
-                            <Thumb>
-                                <Thumb.Template>
-                                    <ControlTemplate TargetType="Thumb">
-                                        <Border Background="#4F4F56" CornerRadius="4" Margin="1,0"/>
-                                    </ControlTemplate>
-                                </Thumb.Template>
-                            </Thumb>
-                        </Track.Thumb>
-                    </Track>
-                </ControlTemplate>
-            </Setter.Value>
-        </Setter>
-    </Style>
-
 </ResourceDictionary>

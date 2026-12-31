@@ -4,10 +4,10 @@ using System.Linq;
 
 namespace SystemMonitor.Services;
 
-internal readonly record struct GpuSample(string? AdapterKey, double Usage, long DedicatedBytes);
+internal readonly record struct GpuSample(string? AdapterKey, double Usage, long MemoryBytes);
 
 /// <summary>
-/// Turns per-process GPU engine counters into one adapter's usage, the way Task Manager does:
+/// Turns per-process GPU/NPU engine counters into one adapter's usage, the way Task Manager does:
 /// add up all processes on each engine, then take the busiest engine.
 /// </summary>
 internal static class GpuUsageAggregator
@@ -16,7 +16,8 @@ internal static class GpuUsageAggregator
 
     public static GpuSample SelectBusiest(
         IEnumerable<(string Instance, double Value)> engines,
-        IEnumerable<(string Instance, double Value)> dedicatedMemory)
+        IEnumerable<(string Instance, double Value)> adapterMemory,
+        Func<string, bool> isCandidate)
     {
         var engineTotals = new Dictionary<string, double>(StringComparer.OrdinalIgnoreCase);
         foreach (var (instance, value) in engines)
@@ -40,7 +41,7 @@ internal static class GpuUsageAggregator
         }
 
         var memoryByAdapter = new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase);
-        foreach (var (instance, value) in dedicatedMemory)
+        foreach (var (instance, value) in adapterMemory)
         {
             var adapter = Slice(instance, "_phys");
             if (adapter is not null)
@@ -53,6 +54,7 @@ internal static class GpuUsageAggregator
         // the one holding more dedicated memory wins a tie.
         var busiest = usageByAdapter.Keys
             .Union(memoryByAdapter.Keys, StringComparer.OrdinalIgnoreCase)
+            .Where(isCandidate)
             .OrderByDescending(key => Math.Round(usageByAdapter.GetValueOrDefault(key)))
             .ThenByDescending(key => memoryByAdapter.GetValueOrDefault(key))
             .ThenBy(key => key, StringComparer.OrdinalIgnoreCase)

@@ -18,7 +18,8 @@ public sealed class GpuUsageAggregatorTests
     {
         var sample = GpuUsageAggregator.SelectBusiest(
             [(Engine(1, Discrete, 0), 30), (Engine(2, Discrete, 0), 25), (Engine(3, Discrete, 1), 40)],
-            []);
+            [],
+            _ => true);
 
         Assert.Equal(55, sample.Usage);
     }
@@ -28,10 +29,11 @@ public sealed class GpuUsageAggregatorTests
     {
         var sample = GpuUsageAggregator.SelectBusiest(
             [(Engine(1, Discrete, 0), 50), (Engine(1, Integrated, 0), 5)],
-            [(Memory(Discrete), 7_000_000_000), (Memory(Integrated), 100)]);
+            [(Memory(Discrete), 7_000_000_000), (Memory(Integrated), 100)],
+            _ => true);
 
         Assert.Equal(Discrete, sample.AdapterKey);
-        Assert.Equal(7_000_000_000, sample.DedicatedBytes);
+        Assert.Equal(7_000_000_000, sample.MemoryBytes);
     }
 
     [Fact]
@@ -39,7 +41,8 @@ public sealed class GpuUsageAggregatorTests
     {
         var sample = GpuUsageAggregator.SelectBusiest(
             [(Engine(1, Integrated, 0), 0.3), (Engine(1, Discrete, 0), 0.1)],
-            [(Memory(Discrete), 500), (Memory(Integrated), 0)]);
+            [(Memory(Discrete), 500), (Memory(Integrated), 0)],
+            _ => true);
 
         Assert.Equal(Discrete, sample.AdapterKey);
     }
@@ -49,7 +52,8 @@ public sealed class GpuUsageAggregatorTests
     {
         var sample = GpuUsageAggregator.SelectBusiest(
             [(Engine(1, Discrete, 0), 70), (Engine(2, Discrete, 0), 70)],
-            []);
+            [],
+            _ => true);
 
         Assert.Equal(100, sample.Usage);
     }
@@ -57,9 +61,23 @@ public sealed class GpuUsageAggregatorTests
     [Fact]
     public void IgnoresUnrecognisedInstanceNames()
     {
-        var sample = GpuUsageAggregator.SelectBusiest([("garbage", 50)], [("more garbage", 1)]);
+        var sample = GpuUsageAggregator.SelectBusiest([("garbage", 50)], [("more garbage", 1)], _ => true);
 
         Assert.Null(sample.AdapterKey);
         Assert.Equal(0, sample.Usage);
+    }
+
+    [Fact]
+    public void GpuAndNpuArePickedFromTheirOwnAdapters()
+    {
+        const string neural = "luid_0x00000000_0x000169E2";
+        (string, double)[] engines = [(Engine(1, neural, 0), 90), (Engine(1, Discrete, 0), 10)];
+
+        var gpu = GpuUsageAggregator.SelectBusiest(engines, [], key => key != neural);
+        var npu = GpuUsageAggregator.SelectBusiest(engines, [(Memory(neural), 42)], key => key == neural);
+
+        Assert.Equal(10, gpu.Usage);
+        Assert.Equal(90, npu.Usage);
+        Assert.Equal(42, npu.MemoryBytes);
     }
 }

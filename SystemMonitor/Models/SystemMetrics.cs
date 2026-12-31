@@ -15,4 +15,6 @@ public sealed record SystemMetrics
     public double GpuUsage { get; init; }
     public string? GpuName { get; init; }
     public long GpuDedicatedUsageBytes { get; init; }
+    public double NpuUsage { get; init; }
+    public long NpuSharedUsageBytes { get; init; }
 }

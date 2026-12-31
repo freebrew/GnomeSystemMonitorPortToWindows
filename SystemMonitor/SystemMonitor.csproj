@@ -7,7 +7,7 @@
     <UseWPF>true</UseWPF>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>Resources\app.ico</ApplicationIcon>
-    <Version>1.1.0</Version>
+    <Version>1.2.0</Version>
     <Authors>SystemMonitor</Authors>
     <Description>Windows 11 System Monitor for the taskbar, inspired by the GNOME Shell system monitor applet</Description>
     <Nullable>enable</Nullable>

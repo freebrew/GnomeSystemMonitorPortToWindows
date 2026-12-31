@@ -2,6 +2,7 @@ using System;
 using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Interop;
+using System.Windows.Media;
 
 namespace SystemMonitor.Interop;
 
@@ -29,6 +30,10 @@ internal static class WindowPlacement
         // Moving to a monitor with different scaling resizes the window, so place it twice.
         for (var pass = 0; pass < 2; pass++)
         {
+            var scale = VisualTreeHelper.GetDpi(window).DpiScaleY;
+            window.MaxHeight = (info.WorkArea.Bottom - info.WorkArea.Top - (2 * margin)) / scale;
+            window.UpdateLayout();
+
             if (!NativeMethods.GetWindowRect(handle, out var bounds))
             {
                 return;

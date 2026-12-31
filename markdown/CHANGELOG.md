@@ -1,5 +1,11 @@
 # Version history
 
+## [1.2.0](https://github.com/freebrew/GnomeSystemMonitorPortToWindows/releases/tag/v1.2.0) - 2026-12-31
+
+- New popup layout that never scrolls: a compact view with all metrics at once, and an expanded two-column view
+- The Settings window is smaller and no longer scrolls
+- Added an NPU graph and taskbar button on PCs with a neural processing unit
+
 ## [1.1.0](https://github.com/freebrew/GnomeSystemMonitorPortToWindows/releases/tag/v1.1.0) - 2026-12-31
 
 First release with a ready-to-run download.

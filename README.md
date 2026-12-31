@@ -10,9 +10,9 @@ The program is not code-signed, so SmartScreen may warn the first time: choose *
 
 ## Features
 
-- Live graphs for CPU, memory, network, disk and GPU
+- Live graphs for CPU, memory, network, disk, GPU and, on PCs that have one, NPU
 - One taskbar button per metric, with a small live graph as its icon and a larger one as its thumbnail
-- Tray icon with a popup showing all graphs
+- Tray icon with a popup showing every graph at once, without scrolling, in a compact or expanded view
 - Settings: update interval (1-10 seconds), which metrics to show, start with Windows
 
 The GPU card follows whichever adapter is busiest and shows its name and dedicated memory use.
@@ -42,6 +42,7 @@ This builds the app, copies it to `%LOCALAPPDATA%\Programs\SystemMonitor\SystemM
 ## Usage
 
 - Left-click the tray icon to show or hide the popup
+- The arrow button at the top of the popup switches between compact and expanded view; the choice is remembered
 - Right-click it for Open, Settings, Start with Windows and Exit
 
 ## Development
@@ -68,6 +69,7 @@ SystemMonitor/
   Services/      sampling, GPU aggregation, settings, startup, logging
   Interop/       Windows API calls (performance counters, DXGI, window placement, taskbar)
   Rendering/     chart setup and taskbar graphs
+  Controls/      metric card and card layout
   Styles/        dark theme
   *.xaml         popup, settings and taskbar windows
 SystemMonitor.Tests/   unit tests
@@ -82,7 +84,8 @@ install.ps1            build and install for the current user
 | Memory | `GlobalMemoryStatusEx` |
 | Network | `Network Interface(*)\Bytes Received/sec` and `Bytes Sent/sec`, loopback excluded |
 | Disk | `PhysicalDisk(_Total)` read and write bytes per second; busy time is 100 minus `% Idle Time` |
-| GPU | `GPU Engine(*)\Utilization Percentage`, summed per engine across processes, busiest engine shown; `GPU Adapter Memory(*)\Dedicated Usage`; adapter names from DXGI |
+| GPU | `GPU Engine(*)\Utilization Percentage`, summed per engine across processes, busiest engine shown; `GPU Adapter Memory(*)\Dedicated Usage`; adapter names and types from the graphics kernel (D3DKMT) |
+| NPU | The same counters for the compute-only adapter, with `Shared Usage` for memory. The card appears only if Windows reports an NPU (Windows 10 2004 or later) |
 
 ## Files
 
@@ -96,7 +99,9 @@ install.ps1            build and install for the current user
   "ShowMemory": true,
   "ShowNetwork": true,
   "ShowDisk": true,
-  "ShowGpu": true
+  "ShowGpu": true,
+  "ShowNpu": true,
+  "ExpandedView": false
 }
 ```
 

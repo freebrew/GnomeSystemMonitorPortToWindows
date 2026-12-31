@@ -25,11 +25,12 @@ public sealed class SettingsServiceTests : IDisposable
     {
         var service = new SettingsService(SettingsPath);
 
-        Assert.True(service.Save(new AppSettings { UpdateInterval = 4, ShowGpu = false }));
+        Assert.True(service.Save(new AppSettings { UpdateInterval = 4, ShowGpu = false, ExpandedView = true }));
         var loaded = service.Load();
 
         Assert.Equal(4, loaded.UpdateInterval);
         Assert.False(loaded.ShowGpu);
+        Assert.True(loaded.ExpandedView);
         Assert.True(loaded.ShowCpu);
     }
 

@@ -11,4 +11,6 @@ public sealed class AppSettings
     public bool ShowNetwork { get; set; } = true;
     public bool ShowDisk { get; set; } = true;
     public bool ShowGpu { get; set; } = true;
+    public bool ShowNpu { get; set; } = true;
+    public bool ExpandedView { get; set; }
 }

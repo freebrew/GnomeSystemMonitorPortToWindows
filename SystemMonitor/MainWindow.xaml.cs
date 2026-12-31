@@ -3,6 +3,7 @@ using System.ComponentModel;
 using System.Diagnostics.CodeAnalysis;
 using System.Threading.Tasks;
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
 using System.Windows.Threading;
@@ -19,6 +20,8 @@ namespace SystemMonitor;
 public partial class MainWindow : Window
 {
     private const int ScreenMargin = 10;
+    private const double CompactWidth = 380;
+    private const double ExpandedWidth = 720;
 
     // Clicking the tray icon first deactivates the popup, so a click right after that must not reopen it.
     private static readonly TimeSpan ReopenGuard = TimeSpan.FromMilliseconds(500);
@@ -34,10 +37,12 @@ public partial class MainWindow : Window
     private readonly ChartSetup.Line _diskRead = new("Read", new SKColor(196, 181, 253), ChartSetup.Rate);
     private readonly ChartSetup.Line _diskWrite = new("Write", new SKColor(251, 146, 60), ChartSetup.Rate);
     private readonly ChartSetup.Line _gpu = new("GPU", new SKColor(56, 189, 248), ChartSetup.Percent);
+    private readonly ChartSetup.Line _npu = new("NPU", new SKColor(244, 114, 182), ChartSetup.Percent);
 
     private readonly TaskbarTile[] _tiles;
 
     private SettingsWindow? _settingsWindow;
+    private SystemMetrics? _latest;
     private DateTime _shownAt;
     private DateTime _hiddenByDeactivateAt;
     private bool _isPopupOpen;
@@ -48,11 +53,12 @@ public partial class MainWindow : Window
     {
         InitializeComponent();
 
-        ChartSetup.Apply(CpuChart, 100, _cpu);
-        ChartSetup.Apply(MemoryChart, 100, _memory);
-        ChartSetup.Apply(NetworkChart, null, _download, _upload);
-        ChartSetup.Apply(DiskChart, null, _diskRead, _diskWrite);
-        ChartSetup.Apply(GpuChart, 100, _gpu);
+        ChartSetup.Apply(CpuCard.Chart, 100, _cpu);
+        ChartSetup.Apply(MemoryCard.Chart, 100, _memory);
+        ChartSetup.Apply(NetworkCard.Chart, null, _download, _upload);
+        ChartSetup.Apply(DiskCard.Chart, null, _diskRead, _diskWrite);
+        ChartSetup.Apply(GpuCard.Chart, 100, _gpu);
+        ChartSetup.Apply(NpuCard.Chart, 100, _npu);
 
         _tiles =
         [
@@ -87,6 +93,12 @@ public partial class MainWindow : Window
                 Value = m => m.GpuUsage,
                 IsEnabled = s => s.ShowGpu,
             },
+            new TaskbarTile("NPU", Color.FromRgb(80, 7, 36), Color.FromRgb(244, 114, 182))
+            {
+                Card = NpuCard,
+                Value = m => m.NpuUsage,
+                IsEnabled = s => s.ShowNpu && _metricsService.HasNpu,
+            },
         ];
 
         ApplySettings(_settingsService.Load());
@@ -109,9 +121,44 @@ public partial class MainWindow : Window
     private void ApplySettings(AppSettings settings)
     {
         _updateTimer.Interval = TimeSpan.FromSeconds(settings.UpdateInterval);
+        ApplyView(settings.ExpandedView);
         foreach (var tile in _tiles)
         {
             tile.ApplySettings(settings);
+        }
+    }
+
+    private void ApplyView(bool expanded)
+    {
+        foreach (var card in new[] { CpuCard, MemoryCard, NetworkCard, DiskCard, GpuCard, NpuCard })
+        {
+            card.SetExpanded(expanded);
+        }
+
+        Frame.Width = expanded ? ExpandedWidth : CompactWidth;
+        Cards.Columns = expanded ? 2 : 1;
+
+        // Segoe MDL2 "BackToWindow" and "FullScreen".
+        ExpandButton.Content = expanded ? "\uE73F" : "\uE740";
+        var action = expanded ? "Compact view" : "Expanded view";
+        ExpandButton.ToolTip = action;
+        AutomationProperties.SetName(ExpandButton, action);
+    }
+
+    private void ExpandButton_Click(object sender, RoutedEventArgs e)
+    {
+        var settings = _settingsService.Load();
+        settings.ExpandedView = !settings.ExpandedView;
+        _settingsService.Save(settings);
+        ApplyView(settings.ExpandedView);
+    }
+
+    private void Window_SizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        // Keep the popup in its corner when the view or the set of cards changes.
+        if (_isPopupOpen)
+        {
+            WindowPlacement.MoveToCursorMonitorCorner(this, ScreenMargin);
         }
     }
 
@@ -129,7 +176,7 @@ public partial class MainWindow : Window
             var metrics = await Task.Run(_metricsService.Read);
             if (!_isExiting)
             {
-                Show(metrics);
+                Record(metrics);
             }
         }
         catch (Exception ex)
@@ -143,7 +190,7 @@ public partial class MainWindow : Window
         }
     }
 
-    private void Show(SystemMetrics metrics)
+    private void Record(SystemMetrics metrics)
     {
         _cpu.Push(metrics.CpuUsage);
         _memory.Push(metrics.MemoryUsage);
@@ -152,14 +199,12 @@ public partial class MainWindow : Window
         _diskRead.Push(metrics.DiskRead);
         _diskWrite.Push(metrics.DiskWrite);
         _gpu.Push(metrics.GpuUsage);
-
-        CpuText.Text = $"{metrics.CpuUsage:F1}%";
-        MemoryText.Text = $"{metrics.MemoryUsage:F1}% ({ByteFormatter.Format(metrics.MemoryUsedBytes)} / {ByteFormatter.Format(metrics.MemoryTotalBytes)})";
-        NetworkText.Text = $"↓ {ByteFormatter.Format(metrics.NetworkDownload)}/s  ↑ {ByteFormatter.Format(metrics.NetworkUpload)}/s";
-        DiskText.Text = $"{metrics.DiskUsage:F1}%  Read: {ByteFormatter.Format(metrics.DiskRead)}/s  Write: {ByteFormatter.Format(metrics.DiskWrite)}/s";
-        GpuText.Text = $"{metrics.GpuUsage:F1}%";
-        GpuDetailText.Text = $"{metrics.GpuName ?? "No GPU counters"}  •  {ByteFormatter.Format(metrics.GpuDedicatedUsageBytes)} dedicated memory";
-        UpdateTimeText.Text = $"Last updated: {DateTime.Now:HH:mm:ss}";
+        _npu.Push(metrics.NpuUsage);
+        _latest = metrics;
+        if (_isPopupOpen)
+        {
+            RenderPopup();
+        }
 
         foreach (var tile in _tiles)
         {
@@ -167,11 +212,51 @@ public partial class MainWindow : Window
         }
     }
 
+    private void RenderPopup()
+    {
+        if (_latest is not { } metrics)
+        {
+            return;
+        }
+
+        foreach (var line in new[] { _cpu, _memory, _download, _upload, _diskRead, _diskWrite, _gpu, _npu })
+        {
+            line.Refresh();
+        }
+
+        CpuCard.SetValues(
+            ChartSetup.Percent(metrics.CpuUsage),
+            $"{Environment.ProcessorCount} logical processors");
+        MemoryCard.SetValues(
+            ChartSetup.Percent(metrics.MemoryUsage),
+            $"{ByteFormatter.Format(metrics.MemoryUsedBytes)} of {ByteFormatter.Format(metrics.MemoryTotalBytes)}");
+        NetworkCard.SetValues(
+            $"↓ {ChartSetup.Rate(metrics.NetworkDownload)}",
+            $"↑ {ChartSetup.Rate(metrics.NetworkUpload)}");
+        DiskCard.SetValues(
+            ChartSetup.Percent(metrics.DiskUsage),
+            $"R {ChartSetup.Rate(metrics.DiskRead)}  W {ChartSetup.Rate(metrics.DiskWrite)}");
+        GpuCard.SetValues(
+            ChartSetup.Percent(metrics.GpuUsage),
+            $"{ByteFormatter.Format(metrics.GpuDedicatedUsageBytes)} · {ShortAdapterName(metrics.GpuName, "No GPU counters")}");
+        NpuCard.SetValues(
+            ChartSetup.Percent(metrics.NpuUsage),
+            $"{ByteFormatter.Format(metrics.NpuSharedUsageBytes)} · {ShortAdapterName(_metricsService.NpuName, "NPU")}");
+    }
+
+    // Vendor boilerplate would push the model number out of the narrow card.
+    private static string ShortAdapterName(string? name, string fallback) => string.IsNullOrEmpty(name)
+        ? fallback
+        : name.Replace("NVIDIA GeForce ", string.Empty, StringComparison.OrdinalIgnoreCase)
+            .Replace("(R)", string.Empty, StringComparison.OrdinalIgnoreCase)
+            .Replace("(TM)", string.Empty, StringComparison.OrdinalIgnoreCase);
+
     private void ShowPopup()
     {
         _isPopupOpen = true;
         _shownAt = DateTime.UtcNow;
 
+        RenderPopup();
         Show();
         WindowPlacement.MoveToCursorMonitorCorner(this, ScreenMargin);
         Activate();
@@ -248,7 +333,7 @@ public partial class MainWindow : Window
         HidePopup();
         try
         {
-            _settingsWindow = new SettingsWindow(_settingsService);
+            _settingsWindow = new SettingsWindow(_settingsService, _metricsService.HasNpu);
             if (_settingsWindow.ShowDialog() == true)
             {
                 ApplySettings(_settingsService.Load());

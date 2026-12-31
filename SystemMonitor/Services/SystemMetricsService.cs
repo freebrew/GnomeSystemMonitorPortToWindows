@@ -20,8 +20,9 @@ internal sealed class SystemMetricsService : IDisposable
     private readonly IntPtr _networkSent;
     private readonly IntPtr _gpuEngines;
     private readonly IntPtr _gpuMemory;
-    private readonly HashSet<string> _unnamedAdapters = new(StringComparer.OrdinalIgnoreCase);
-    private Dictionary<string, string> _adapterNames = new(StringComparer.OrdinalIgnoreCase);
+    private readonly IntPtr _sharedMemory;
+    private readonly HashSet<string> _unknownAdapters = new(StringComparer.OrdinalIgnoreCase);
+    private Dictionary<string, WddmAdapter> _adapters = new(StringComparer.OrdinalIgnoreCase);
     private bool _disposed;
 
     public SystemMetricsService()
@@ -35,9 +36,19 @@ internal sealed class SystemMetricsService : IDisposable
         _gpuEngines = _query.TryAdd(@"\GPU Engine(*)\Utilization Percentage");
         _gpuMemory = _query.TryAdd(@"\GPU Adapter Memory(*)\Dedicated Usage");
 
+        _sharedMemory = _query.TryAdd(@"\GPU Adapter Memory(*)\Shared Usage");
+        LoadAdapters();
+        HasNpu = _adapters.Values.Any(adapter => adapter.IsNpu);
+        NpuName = _adapters.Values.FirstOrDefault(adapter => adapter.IsNpu)?.Name;
+
         // Rate counters need a previous sample.
         _query.Collect();
     }
+
+    /// <summary>Whether this PC has a neural processing unit that Windows reports.</summary>
+    public bool HasNpu { get; }
+
+    public string? NpuName { get; }
 
     public SystemMetrics Read()
     {
@@ -59,7 +70,14 @@ internal sealed class SystemMetricsService : IDisposable
                 used = total - (long)memory.AvailablePhysical;
             }
 
-            var gpu = GpuUsageAggregator.SelectBusiest(PdhQuery.ReadAll(_gpuEngines), PdhQuery.ReadAll(_gpuMemory));
+            // NPUs share the GPU counters, so each card picks only from its own kind of adapter.
+            var engines = PdhQuery.ReadAll(_gpuEngines);
+            var dedicatedMemory = PdhQuery.ReadAll(_gpuMemory);
+            LoadNewAdapters(dedicatedMemory);
+            var gpu = GpuUsageAggregator.SelectBusiest(engines, dedicatedMemory, IsGpu);
+            var npu = HasNpu
+                ? GpuUsageAggregator.SelectBusiest(engines, PdhQuery.ReadAll(_sharedMemory), IsNpu)
+                : default;
             var diskIdle = PdhQuery.Read(_diskIdle);
 
             return new SystemMetrics
@@ -74,8 +92,10 @@ internal sealed class SystemMetricsService : IDisposable
                 DiskRead = PdhQuery.Read(_diskRead),
                 DiskWrite = PdhQuery.Read(_diskWrite),
                 GpuUsage = gpu.Usage,
-                GpuName = FindAdapterName(gpu.AdapterKey),
-                GpuDedicatedUsageBytes = gpu.DedicatedBytes,
+                GpuName = gpu.AdapterKey is null ? null : _adapters.GetValueOrDefault(gpu.AdapterKey)?.Name,
+                GpuDedicatedUsageBytes = gpu.MemoryBytes,
+                NpuUsage = npu.Usage,
+                NpuSharedUsageBytes = npu.MemoryBytes,
             };
         }
     }
@@ -95,24 +115,33 @@ internal sealed class SystemMetricsService : IDisposable
                 && !item.Instance.Contains("isatap", StringComparison.OrdinalIgnoreCase))
             .Sum(item => item.Value);
 
-    private string? FindAdapterName(string? adapterKey)
+    private bool IsNpu(string adapterKey) => _adapters.GetValueOrDefault(adapterKey)?.IsNpu == true;
+
+    // An adapter Windows did not list is assumed to be a GPU.
+    private bool IsGpu(string adapterKey) =>
+        _adapters.GetValueOrDefault(adapterKey) is not { } adapter || (!adapter.IsNpu && !adapter.IsSoftware);
+
+    private void LoadAdapters() =>
+        _adapters = WddmAdapters.Enumerate()
+            .ToDictionary(adapter => adapter.Key, StringComparer.OrdinalIgnoreCase);
+
+    // Adapter identifiers change after a driver update or when an eGPU is plugged in.
+    private void LoadNewAdapters(IEnumerable<(string Instance, double Value)> memory)
     {
-        if (adapterKey is null)
+        var reload = false;
+        foreach (var (instance, _) in memory)
         {
-            return null;
+            var end = instance.IndexOf("_phys", StringComparison.OrdinalIgnoreCase);
+            if (end > 0)
+            {
+                var key = instance[..end];
+                reload |= !_adapters.ContainsKey(key) && _unknownAdapters.Add(key);
+            }
         }
 
-        if (_adapterNames.TryGetValue(adapterKey, out var name))
+        if (reload)
         {
-            return name;
+            LoadAdapters();
         }
-
-        // Enumerate again only for an adapter not seen before (first run, eGPU plugged in).
-        if (_unnamedAdapters.Add(adapterKey))
-        {
-            _adapterNames = DxgiAdapters.GetNames();
-        }
-
-        return _adapterNames.GetValueOrDefault(adapterKey);
     }
 }
