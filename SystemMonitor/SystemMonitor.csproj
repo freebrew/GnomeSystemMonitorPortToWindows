@@ -25,7 +25,7 @@
   </PropertyGroup>
 
   <!-- The native libraries ship 100 MB of debug symbols that nobody needs next to the .exe. -->
-  <Target Name="RemoveNativeSymbols" AfterTargets="ComputeResolvedFileToPublishList" Condition="'$(PublishSingleFile)' == 'true'">
+  <Target Name="RemoveNativeSymbols" AfterTargets="ComputeResolvedFilesToPublishList" Condition="'$(PublishSingleFile)' == 'true'">
     <ItemGroup>
       <ResolvedFileToPublish Remove="@(ResolvedFileToPublish)" Condition="'%(Extension)' == '.pdb'" />
     </ItemGroup>
