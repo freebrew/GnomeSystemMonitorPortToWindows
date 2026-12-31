@@ -3,8 +3,8 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:tb="http://www.hardcodet.net/taskbar"
         xmlns:lvc="clr-namespace:LiveChartsCore.SkiaSharpView.WPF;assembly=LiveChartsCore.SkiaSharpView.WPF"
-        Title="System Monitor" 
-        Height="500" 
+        Title="System Monitor"
+        Height="500"
         Width="400"
         WindowStyle="None"
         AllowsTransparency="True"
@@ -15,37 +15,27 @@
         WindowStartupLocation="Manual"
         Deactivated="Window_Deactivated">
 
-    <Window.Resources>
-        <Storyboard x:Key="FadeIn">
-            <DoubleAnimation Storyboard.TargetProperty="Opacity" From="0" To="1" Duration="0:0:0.2"/>
-        </Storyboard>
-        <Storyboard x:Key="FadeOut">
-            <DoubleAnimation Storyboard.TargetProperty="Opacity" From="1" To="0" Duration="0:0:0.15"/>
-        </Storyboard>
-    </Window.Resources>
-
     <Grid>
         <tb:TaskbarIcon x:Name="TrayIcon"
-                       TrayMouseDoubleClick="TrayIcon_TrayMouseDoubleClick"
-                       TrayLeftMouseUp="TrayIcon_TrayLeftMouseUp">
+                        IconSource="pack://application:,,,/Resources/app.ico"
+                        ToolTipText="System Monitor"
+                        TrayLeftMouseUp="TrayIcon_TrayLeftMouseUp">
             <tb:TaskbarIcon.ContextMenu>
-                <ContextMenu>
+                <ContextMenu Opened="TrayMenu_Opened">
                     <MenuItem Header="Open" Click="MenuOpen_Click"/>
                     <MenuItem Header="Settings" Click="MenuSettings_Click"/>
-                    <MenuItem Header="Reset Overlay Position" Click="MenuResetOverlay_Click"/>
                     <Separator/>
-                    <MenuItem Header="Start with Windows" IsCheckable="True" x:Name="StartupMenuItem"/>
+                    <MenuItem x:Name="StartupMenuItem" Header="Start with Windows" IsCheckable="True" Click="MenuStartup_Click"/>
                     <Separator/>
                     <MenuItem Header="Exit" Click="MenuExit_Click"/>
                 </ContextMenu>
             </tb:TaskbarIcon.ContextMenu>
         </tb:TaskbarIcon>
 
-        <Border Background="#1E1E1E" 
-                CornerRadius="10" 
-                BorderBrush="#3F3F46" 
+        <Border Background="#1E1E1E"
+                CornerRadius="10"
+                BorderBrush="#3F3F46"
                 BorderThickness="1"
-                Padding="0"
                 Effect="{StaticResource WindowShadow}">
             <Grid>
                 <Grid.RowDefinitions>
@@ -56,115 +46,77 @@
 
                 <Border Grid.Row="0" Background="#252526" CornerRadius="10,10,0,0" BorderBrush="#3F3F46" BorderThickness="0,0,0,1">
                     <Grid>
-                        <TextBlock Text="System Monitor" 
-                                 Foreground="#E0E0E0" 
-                                 FontSize="16" 
-                                 FontWeight="SemiBold"
-                                 VerticalAlignment="Center" 
-                                 Margin="20,0,0,0"/>
+                        <TextBlock Text="System Monitor"
+                                   Foreground="#E0E0E0"
+                                   FontSize="16"
+                                   FontWeight="SemiBold"
+                                   VerticalAlignment="Center"
+                                   Margin="20,0,0,0"/>
                         <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,0,10,0">
-                            <Button Content="⚙" 
-                                  Style="{StaticResource TitleBarButton}"
-                                  Click="MenuSettings_Click"/>
-                            <Button Content="✕" 
-                                  Style="{StaticResource TitleBarButton}"
-                                  Click="CloseButton_Click"/>
+                            <Button Content="⚙"
+                                    AutomationProperties.Name="Settings"
+                                    Style="{StaticResource TitleBarButton}"
+                                    Click="MenuSettings_Click"/>
+                            <Button Content="✕"
+                                    AutomationProperties.Name="Close"
+                                    Style="{StaticResource TitleBarButton}"
+                                    Click="CloseButton_Click"/>
                         </StackPanel>
                     </Grid>
                 </Border>
 
                 <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
                     <StackPanel Margin="15">
-                        <Border Style="{StaticResource MetricCard}">
-                            <Grid>
-                                <Grid.RowDefinitions>
-                                    <RowDefinition Height="Auto"/>
-                                    <RowDefinition Height="150"/>
-                                    <RowDefinition Height="Auto"/>
-                                </Grid.RowDefinitions>
-                                
-                                <TextBlock Grid.Row="0" Style="{StaticResource MetricTitle}" Text="CPU"/>
-                                
-                                <lvc:CartesianChart Grid.Row="1" x:Name="CpuChart" Margin="0,5,0,5"/>
-                                
-                                <TextBlock Grid.Row="2" x:Name="CpuText" Style="{StaticResource MetricValue}"/>
-                            </Grid>
+                        <Border x:Name="CpuCard" Style="{StaticResource MetricCard}">
+                            <StackPanel>
+                                <TextBlock Style="{StaticResource MetricTitle}" Text="CPU"/>
+                                <lvc:CartesianChart x:Name="CpuChart" Style="{StaticResource MetricChart}"/>
+                                <TextBlock x:Name="CpuText" Style="{StaticResource MetricValue}"/>
+                            </StackPanel>
                         </Border>
 
-                        <Border Style="{StaticResource MetricCard}">
-                            <Grid>
-                                <Grid.RowDefinitions>
-                                    <RowDefinition Height="Auto"/>
-                                    <RowDefinition Height="150"/>
-                                    <RowDefinition Height="Auto"/>
-                                </Grid.RowDefinitions>
-                                
-                                <TextBlock Grid.Row="0" Style="{StaticResource MetricTitle}" Text="Memory"/>
-                                
-                                <lvc:CartesianChart Grid.Row="1" x:Name="MemoryChart" Margin="0,5,0,5"/>
-                                
-                                <TextBlock Grid.Row="2" x:Name="MemoryText" Style="{StaticResource MetricValue}"/>
-                            </Grid>
+                        <Border x:Name="MemoryCard" Style="{StaticResource MetricCard}">
+                            <StackPanel>
+                                <TextBlock Style="{StaticResource MetricTitle}" Text="Memory"/>
+                                <lvc:CartesianChart x:Name="MemoryChart" Style="{StaticResource MetricChart}"/>
+                                <TextBlock x:Name="MemoryText" Style="{StaticResource MetricValue}"/>
+                            </StackPanel>
                         </Border>
 
-                        <Border Style="{StaticResource MetricCard}">
-                            <Grid>
-                                <Grid.RowDefinitions>
-                                    <RowDefinition Height="Auto"/>
-                                    <RowDefinition Height="150"/>
-                                    <RowDefinition Height="Auto"/>
-                                </Grid.RowDefinitions>
-                                
-                                <TextBlock Grid.Row="0" Style="{StaticResource MetricTitle}" Text="Network"/>
-                                
-                                <lvc:CartesianChart Grid.Row="1" x:Name="NetworkChart" Margin="0,5,0,5"/>
-                                
-                                <TextBlock Grid.Row="2" x:Name="NetworkText" Style="{StaticResource MetricValue}"/>
-                            </Grid>
+                        <Border x:Name="NetworkCard" Style="{StaticResource MetricCard}">
+                            <StackPanel>
+                                <TextBlock Style="{StaticResource MetricTitle}" Text="Network"/>
+                                <lvc:CartesianChart x:Name="NetworkChart" Style="{StaticResource MetricChart}"/>
+                                <TextBlock x:Name="NetworkText" Style="{StaticResource MetricValue}"/>
+                            </StackPanel>
                         </Border>
 
-                        <Border Style="{StaticResource MetricCard}">
-                            <Grid>
-                                <Grid.RowDefinitions>
-                                    <RowDefinition Height="Auto"/>
-                                    <RowDefinition Height="150"/>
-                                    <RowDefinition Height="Auto"/>
-                                </Grid.RowDefinitions>
-                                
-                                <TextBlock Grid.Row="0" Style="{StaticResource MetricTitle}" Text="Disk"/>
-                                
-                                <lvc:CartesianChart Grid.Row="1" x:Name="DiskChart" Margin="0,5,0,5"/>
-                                
-                                <TextBlock Grid.Row="2" x:Name="DiskText" Style="{StaticResource MetricValue}"/>
-                            </Grid>
+                        <Border x:Name="DiskCard" Style="{StaticResource MetricCard}">
+                            <StackPanel>
+                                <TextBlock Style="{StaticResource MetricTitle}" Text="Disk"/>
+                                <lvc:CartesianChart x:Name="DiskChart" Style="{StaticResource MetricChart}"/>
+                                <TextBlock x:Name="DiskText" Style="{StaticResource MetricValue}"/>
+                            </StackPanel>
                         </Border>
 
-                        <Border Style="{StaticResource MetricCard}">
-                            <Grid>
-                                <Grid.RowDefinitions>
-                                    <RowDefinition Height="Auto"/>
-                                    <RowDefinition Height="150"/>
-                                    <RowDefinition Height="Auto"/>
-                                </Grid.RowDefinitions>
-                                
-                                <TextBlock Grid.Row="0" Style="{StaticResource MetricTitle}" Text="GPU"/>
-                                
-                                <lvc:CartesianChart Grid.Row="1" x:Name="GpuChart" Margin="0,5,0,5"/>
-                                
-                                <TextBlock Grid.Row="2" x:Name="GpuText" Style="{StaticResource MetricValue}"/>
-                                <TextBlock Grid.Row="2" x:Name="GpuDebugText" Foreground="#9CA3AF" FontSize="10" Margin="0,18,0,0"/>
-                            </Grid>
+                        <Border x:Name="GpuCard" Style="{StaticResource MetricCard}">
+                            <StackPanel>
+                                <TextBlock Style="{StaticResource MetricTitle}" Text="GPU"/>
+                                <lvc:CartesianChart x:Name="GpuChart" Style="{StaticResource MetricChart}"/>
+                                <TextBlock x:Name="GpuText" Style="{StaticResource MetricValue}"/>
+                                <TextBlock x:Name="GpuDetailText" Foreground="#9CA3AF" FontSize="10" TextWrapping="Wrap"/>
+                            </StackPanel>
                         </Border>
                     </StackPanel>
                 </ScrollViewer>
 
                 <Border Grid.Row="2" Background="#252526" CornerRadius="0,0,10,10" BorderBrush="#3F3F46" BorderThickness="0,1,0,0">
-                    <TextBlock x:Name="UpdateTimeText" 
-                             Text="Last updated: Never" 
-                             Foreground="#808080" 
-                             FontSize="10" 
-                             VerticalAlignment="Center" 
-                             HorizontalAlignment="Center"/>
+                    <TextBlock x:Name="UpdateTimeText"
+                               Text="Last updated: Never"
+                               Foreground="#808080"
+                               FontSize="10"
+                               VerticalAlignment="Center"
+                               HorizontalAlignment="Center"/>
                 </Border>
             </Grid>
         </Border>

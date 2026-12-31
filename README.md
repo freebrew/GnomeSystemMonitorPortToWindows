@@ -1,179 +1,122 @@
 # System Monitor for Windows 11
 
-A modern Windows 11 taskbar system monitor inspired by the [Gnome Shell System Monitor Applet](https://github.com/paradoxxxzero/gnome-shell-system-monitor-applet).
+A taskbar system monitor inspired by the [GNOME Shell system monitor applet](https://github.com/paradoxxxzero/gnome-shell-system-monitor-applet). It is a new WPF application, not a port of the applet's code.
+
+## Download
+
+**[Get the latest release](https://github.com/freebrew/GnomeSystemMonitorPortToWindows/releases/latest)** and run `SystemMonitor.exe`. Nothing to compile or install. 64-bit Windows 10 (1809 or later) or Windows 11.
+
+The program is not code-signed, so SmartScreen may warn the first time: choose **More info**, then **Run anyway**.
 
 ## Features
 
-- **Real-time Monitoring**: Track CPU, Memory, Network, Disk, and GPU usage with live graphs
-- **System Tray Integration**: Minimalist taskbar icon with popup window
-- **Beautiful UI**: Modern Windows 11-style dark theme interface
-- **Configurable**: Customize update intervals and display options
-- **Lightweight**: Minimal resource usage
-- **Auto-start**: Optional Windows startup integration
+- Live graphs for CPU, memory, network, disk and GPU
+- One taskbar button per metric, with a small live graph as its icon and a larger one as its thumbnail
+- Tray icon with a popup showing all graphs
+- Settings: update interval (1-10 seconds), which metrics to show, start with Windows
 
-## Screenshots
-
-The application displays real-time graphs for:
-- **CPU Usage**: Processor utilization percentage
-- **Memory Usage**: RAM consumption with detailed statistics
-- **Network Activity**: Download and upload speeds
-- **Disk I/O**: Read and write speeds
-- **GPU Usage**: Graphics processor utilization (NVIDIA, AMD, Intel)
+The GPU card follows whichever adapter is busiest and shows its name and dedicated memory use.
 
 ## Requirements
 
-- Windows 10/11
-- .NET 8.0 Runtime or SDK
+| To | You need |
+| --- | --- |
+| Run the built `SystemMonitor.exe` | Windows 10 1809 or later, or Windows 11. Nothing else; .NET is inside the file. |
+| Build it | The .NET 10 SDK (`winget install Microsoft.DotNet.SDK.10`) and internet access for NuGet |
 
-## Installation
+NuGet packages, restored automatically:
 
-### Option 1: Build from Source
+- `Hardcodet.NotifyIcon.Wpf` (tray icon)
+- `LiveChartsCore.SkiaSharpView.WPF` (charts; brings in SkiaSharp)
 
-1. **Clone the repository**
-   ```bash
-   git clone https://github.com/freebrew/GnomeSystemMonitorPortToWindows.git
-   cd GnomeSystemMonitorPortToWindows
-   ```
+## Install from source
 
-2. **Build the project**
-   ```bash
-   dotnet restore
-   dotnet build --configuration Release
-   ```
+```powershell
+git clone https://github.com/freebrew/GnomeSystemMonitorPortToWindows.git
+cd GnomeSystemMonitorPortToWindows
+powershell -ExecutionPolicy Bypass -File .\install.ps1
+```
 
-3. **Run the application**
-   ```bash
-   dotnet run --project SystemMonitor
-   ```
-
-### Option 2: Release Binary
-
-Download the latest release from the Releases page and run `SystemMonitor.exe`.
+This builds the app, copies it to `%LOCALAPPDATA%\Programs\SystemMonitor\SystemMonitor.exe`, adds a Start menu shortcut and starts it. Add `-StartWithWindows` to launch it at sign-in, or `-Uninstall` to remove it.
 
 ## Usage
 
-### First Launch
-- The application starts minimized in the system tray
-- Look for the System Monitor icon in your taskbar notification area
+- Left-click the tray icon to show or hide the popup
+- Right-click it for Open, Settings, Start with Windows and Exit
 
-### Opening the Monitor
-- **Left-click** the tray icon to toggle the monitor window
-- **Right-click** for the context menu with options:
-  - Open
-  - Settings
-  - Start with Windows
-  - Exit
+## Development
 
-### Settings
-Configure the application through the Settings window:
-- **Start with Windows**: Enable/disable auto-start on system boot
-- **Update Interval**: Set refresh rate (1-10 seconds)
-- **Display Options**: Toggle individual metrics visibility
-
-## Building for Distribution
-
-To create a standalone executable:
-
-```bash
-dotnet publish -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true
+```powershell
+dotnet build -c Release          # warnings are errors
+dotnet test -c Release
+dotnet run --project SystemMonitor
 ```
 
-The output will be in `SystemMonitor/bin/Release/net8.0-windows/win-x64/publish/`
+To build the standalone executable without installing:
 
-## Architecture
+```powershell
+dotnet publish SystemMonitor -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true
+```
 
-### Project Structure
+It is written to `SystemMonitor\bin\Release\net10.0-windows10.0.19041.0\win-x64\publish\SystemMonitor.exe`.
+
+### Layout
+
 ```
 SystemMonitor/
-├── Models/                    # Data models
-│   ├── SystemMetrics.cs       # Metrics data structure
-│   ├── AppSettings.cs         # Application settings
-│   └── GpuAdapterOption.cs    # GPU adapter selection model
-├── Services/                  # Business logic
-│   ├── SystemMetricsService.cs    # Performance counter management
-│   ├── SettingsService.cs         # Settings persistence
-│   └── D3DKMTGpuMonitor.cs        # GPU monitoring via D3DKMT API
-├── Styles/                    # UI themes
-│   └── DarkTheme.xaml         # Dark theme resources
-├── Resources/                 # Icons and assets
-├── MainWindow.xaml            # Main popup UI with charts
-├── SettingsWindow.xaml        # Settings UI
-├── TaskbarGraphWindow.xaml    # Taskbar mini-chart icons
-├── TaskbarHostWindow.xaml     # Taskbar thumbnail host
-└── App.xaml                   # Application entry point
+  Models/        metrics and settings data
+  Services/      sampling, GPU aggregation, settings, startup, logging
+  Interop/       Windows API calls (performance counters, DXGI, window placement, taskbar)
+  Rendering/     chart setup and taskbar graphs
+  Styles/        dark theme
+  *.xaml         popup, settings and taskbar windows
+SystemMonitor.Tests/   unit tests
+install.ps1            build and install for the current user
 ```
 
-### Key Technologies
-- **WPF**: User interface framework
-- **LiveCharts2**: Real-time charting library (SkiaSharp)
-- **Performance Counters**: System metrics collection
-- **NotifyIcon**: System tray integration
+### Where the numbers come from
 
-## Performance Counters Used
+| Metric | Source |
+| --- | --- |
+| CPU | `Processor Information(_Total)\% Processor Time` |
+| Memory | `GlobalMemoryStatusEx` |
+| Network | `Network Interface(*)\Bytes Received/sec` and `Bytes Sent/sec`, loopback excluded |
+| Disk | `PhysicalDisk(_Total)` read and write bytes per second; busy time is 100 minus `% Idle Time` |
+| GPU | `GPU Engine(*)\Utilization Percentage`, summed per engine across processes, busiest engine shown; `GPU Adapter Memory(*)\Dedicated Usage`; adapter names from DXGI |
 
-- `Processor\% Processor Time\_Total` - CPU usage
-- `Memory\Available MBytes` - Available RAM
-- `Network Interface\Bytes Received/sec` - Network download
-- `Network Interface\Bytes Sent/sec` - Network upload
-- `PhysicalDisk\Disk Read Bytes/sec` - Disk read speed
-- `PhysicalDisk\Disk Write Bytes/sec` - Disk write speed
-- `GPU Engine\Utilization Percentage` - GPU usage per engine
+## Files
 
-## Configuration
+- Settings: `%APPDATA%\SystemMonitor\settings.json`
+- Error log: `%LOCALAPPDATA%\SystemMonitor\error.log`
 
-Settings are stored in: `%APPDATA%\SystemMonitor\settings.json`
-
-Default configuration:
 ```json
 {
-  "StartWithWindows": false,
   "UpdateInterval": 1,
   "ShowCpu": true,
   "ShowMemory": true,
   "ShowNetwork": true,
   "ShowDisk": true,
-  "PreferredGpuLuid": "",
-  "Theme": "Dark"
+  "ShowGpu": true
 }
 ```
 
 ## Troubleshooting
 
-### Performance counters not working
-- Run the application as Administrator (first time only)
-- Rebuild performance counters:
-  ```bash
-  lodctr /R
-  ```
+If values stay at zero, check the error log. If it reports unavailable performance counters, rebuild them from an administrator prompt with `lodctr /R`.
 
-### Application doesn't start with Windows
-- Check the Settings window and re-enable "Start with Windows"
-- Verify registry entry at: `HKEY_CURRENT_USER\SOFTWARE\Microsoft\Windows\CurrentVersion\Run`
+## Known limitations
 
-### High CPU usage
-- Increase the update interval in Settings
-- Disable metrics you don't need
-
-## Contributing
-
-Contributions are welcome! Please feel free to submit pull requests or open issues.
+- Clicking one of the metric taskbar buttons does not open the popup; use the tray icon.
+- The theme is dark only.
 
 ## Credits
 
-Inspired by the excellent [Gnome Shell System Monitor Applet](https://github.com/paradoxxxzero/gnome-shell-system-monitor-applet) by paradoxxxzero.
+Inspired by the [GNOME Shell system monitor applet](https://github.com/paradoxxxzero/gnome-shell-system-monitor-applet) by paradoxxxzero.
 
 ## License
 
-GPL-3.0 License - See LICENSE file for details
+GPL-3.0. See [LICENSE](LICENSE).
 
-## Changelog
+## Version history
 
-### Version 1.0.0
-- Initial release
-- Real-time CPU, Memory, Network, Disk, and GPU monitoring
-- GPU adapter selection (NVIDIA, AMD, Intel support)
-- Taskbar mini-chart icons with live graphs
-- System tray integration
-- Settings management
-- Auto-start support
-- Dark theme UI
+See [markdown/CHANGELOG.md](markdown/CHANGELOG.md).

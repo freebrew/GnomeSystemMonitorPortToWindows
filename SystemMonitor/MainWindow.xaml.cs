@@ -1,613 +1,284 @@
 using System;
-using System.Collections.Generic;
-using System.Runtime.InteropServices;
+using System.ComponentModel;
+using System.Diagnostics.CodeAnalysis;
+using System.Threading.Tasks;
 using System.Windows;
-using System.Windows.Forms;
+using System.Windows.Media;
 using System.Windows.Media.Animation;
-using System.Windows.Interop;
-using System.Windows.Media.Imaging;
-using System.Windows.Controls;
 using System.Windows.Threading;
-using LiveChartsCore;
-using LiveChartsCore.SkiaSharpView;
-using LiveChartsCore.SkiaSharpView.Painting;
 using SkiaSharp;
-using System.Collections.ObjectModel;
-using SystemMonitor.Services;
+using SystemMonitor.Interop;
 using SystemMonitor.Models;
-using System.Drawing;
+using SystemMonitor.Rendering;
+using SystemMonitor.Services;
 
-namespace SystemMonitor
+namespace SystemMonitor;
+
+/// <summary>The popup opened from the tray icon.</summary>
+[SuppressMessage("Design", "CA1001", Justification = "The metrics service is disposed when the app exits.")]
+public partial class MainWindow : Window
 {
-    public partial class MainWindow : Window
+    private const int ScreenMargin = 10;
+
+    // Clicking the tray icon first deactivates the popup, so a click right after that must not reopen it.
+    private static readonly TimeSpan ReopenGuard = TimeSpan.FromMilliseconds(500);
+
+    private readonly DispatcherTimer _updateTimer = new();
+    private readonly SystemMetricsService _metricsService = new();
+    private readonly SettingsService _settingsService = new();
+
+    private readonly ChartSetup.Line _cpu = new("CPU", new SKColor(96, 165, 250), ChartSetup.Percent);
+    private readonly ChartSetup.Line _memory = new("Memory", new SKColor(134, 239, 172), ChartSetup.Percent);
+    private readonly ChartSetup.Line _download = new("Download", new SKColor(251, 191, 36), ChartSetup.Rate);
+    private readonly ChartSetup.Line _upload = new("Upload", new SKColor(248, 113, 113), ChartSetup.Rate);
+    private readonly ChartSetup.Line _diskRead = new("Read", new SKColor(196, 181, 253), ChartSetup.Rate);
+    private readonly ChartSetup.Line _diskWrite = new("Write", new SKColor(251, 146, 60), ChartSetup.Rate);
+    private readonly ChartSetup.Line _gpu = new("GPU", new SKColor(56, 189, 248), ChartSetup.Percent);
+
+    private readonly TaskbarTile[] _tiles;
+
+    private SettingsWindow? _settingsWindow;
+    private DateTime _shownAt;
+    private DateTime _hiddenByDeactivateAt;
+    private bool _isPopupOpen;
+    private bool _isSampling;
+    private bool _isExiting;
+
+    public MainWindow()
     {
-        [DllImport("user32.dll", CharSet = CharSet.Auto)]
-        private static extern bool DestroyIcon(IntPtr handle);
+        InitializeComponent();
 
-        [DllImport("gdi32.dll")]
-        private static extern bool DeleteObject(IntPtr hObject);
+        ChartSetup.Apply(CpuChart, 100, _cpu);
+        ChartSetup.Apply(MemoryChart, 100, _memory);
+        ChartSetup.Apply(NetworkChart, null, _download, _upload);
+        ChartSetup.Apply(DiskChart, null, _diskRead, _diskWrite);
+        ChartSetup.Apply(GpuChart, 100, _gpu);
 
-        private readonly DispatcherTimer _updateTimer;
-        private readonly SystemMetricsService _metricsService;
-        private readonly SettingsService _settingsService;
-        private readonly ObservableCollection<double> _cpuValues;
-        private readonly ObservableCollection<double> _memoryValues;
-        private readonly ObservableCollection<double> _networkDownValues;
-        private readonly ObservableCollection<double> _networkUpValues;
-        private readonly ObservableCollection<double> _diskReadValues;
-        private readonly ObservableCollection<double> _diskWriteValues;
-        private readonly ObservableCollection<double> _gpuValues;
-        private const int MaxDataPoints = 60;
-        private const int TrayGraphPoints = 15;
-        private readonly Queue<double> _trayIconCpuHistory = new Queue<double>();
-        private readonly Queue<double> _trayIconMemHistory = new Queue<double>();
-        private readonly Queue<double> _trayIconDiskHistory = new Queue<double>();
-        private readonly Queue<double> _trayIconNetHistory = new Queue<double>();
-        private readonly Queue<double> _trayIconGpuHistory = new Queue<double>();
-        private TaskbarHostWindow _taskbarHostWindowCpu;
-        private TaskbarHostWindow _taskbarHostWindowMem;
-        private TaskbarHostWindow _taskbarHostWindowDisk;
-        private TaskbarHostWindow _taskbarHostWindowNet;
-        private TaskbarHostWindow _taskbarHostWindowGpu;
-        private bool _isVisible = false;
-        private DateTime _ignoreDeactivateUntil;
-
-        public Func<double, string> PercentFormatter { get; set; }
-        public Func<double, string> NetworkFormatter { get; set; }
-        public Func<double, string> DiskFormatter { get; set; }
-
-        public MainWindow()
-        {
-            InitializeComponent();
-            DataContext = this;
-
-            _metricsService = new SystemMetricsService();
-            _settingsService = new SettingsService();
-            
-            _cpuValues = new ObservableCollection<double>();
-            _memoryValues = new ObservableCollection<double>();
-            _networkDownValues = new ObservableCollection<double>();
-            _networkUpValues = new ObservableCollection<double>();
-            _diskReadValues = new ObservableCollection<double>();
-            _diskWriteValues = new ObservableCollection<double>();
-            _gpuValues = new ObservableCollection<double>();
-
-            PercentFormatter = value => $"{value:F0}%";
-            NetworkFormatter = value => FormatBytes(value) + "/s";
-            DiskFormatter = value => FormatBytes(value) + "/s";
-
-            InitializeCharts();
-
-            _updateTimer = new DispatcherTimer
+        _tiles =
+        [
+            new TaskbarTile("CPU", Color.FromRgb(15, 23, 42), Color.FromRgb(96, 165, 250))
             {
-                Interval = TimeSpan.FromSeconds(1)
-            };
-            _updateTimer.Tick += UpdateTimer_Tick;
-            
-            LoadSettings();
-            _updateTimer.Start();
+                Card = CpuCard,
+                Value = m => m.CpuUsage,
+                IsEnabled = s => s.ShowCpu,
+            },
+            new TaskbarTile("MEM", Color.FromRgb(20, 83, 45), Color.FromRgb(134, 239, 172))
+            {
+                Card = MemoryCard,
+                Value = m => m.MemoryUsage,
+                IsEnabled = s => s.ShowMemory,
+            },
+            new TaskbarTile("DSK", Color.FromRgb(88, 28, 135), Color.FromRgb(216, 180, 254))
+            {
+                Card = DiskCard,
+                Value = m => m.DiskUsage,
+                IsEnabled = s => s.ShowDisk,
+            },
+            new TaskbarTile("NET", Color.FromRgb(30, 41, 59), Color.FromRgb(251, 191, 36))
+            {
+                Card = NetworkCard,
+                Value = m => m.NetworkDownload + m.NetworkUpload,
+                IsEnabled = s => s.ShowNetwork,
+                Maximum = null,
+            },
+            new TaskbarTile("GPU", Color.FromRgb(6, 78, 59), Color.FromRgb(52, 211, 153))
+            {
+                Card = GpuCard,
+                Value = m => m.GpuUsage,
+                IsEnabled = s => s.ShowGpu,
+            },
+        ];
 
-            _taskbarHostWindowCpu = new TaskbarHostWindow();
-            _taskbarHostWindowCpu.SetAppUserModelId("SystemMonitor.CPU");
-            _taskbarHostWindowCpu.Show();
+        ApplySettings(_settingsService.Load());
+        _updateTimer.Tick += UpdateTimer_Tick;
+        _updateTimer.Start();
+    }
 
-            _taskbarHostWindowMem = new TaskbarHostWindow();
-            _taskbarHostWindowMem.SetAppUserModelId("SystemMonitor.MEM");
-            _taskbarHostWindowMem.Show();
-
-            _taskbarHostWindowDisk = new TaskbarHostWindow();
-            _taskbarHostWindowDisk.SetAppUserModelId("SystemMonitor.DISK");
-            _taskbarHostWindowDisk.Show();
-
-            _taskbarHostWindowNet = new TaskbarHostWindow();
-            _taskbarHostWindowNet.SetAppUserModelId("SystemMonitor.NET");
-            _taskbarHostWindowNet.Show();
-
-            _taskbarHostWindowGpu = new TaskbarHostWindow();
-            _taskbarHostWindowGpu.SetAppUserModelId("SystemMonitor.GPU");
-            _taskbarHostWindowGpu.Show();
-
-            Hide();
-            Visibility = Visibility.Hidden;
+    protected override void OnClosing(CancelEventArgs e)
+    {
+        // Alt+F4 on the popup hides it; only the tray menu's Exit ends the app.
+        if (!_isExiting)
+        {
+            e.Cancel = true;
+            HidePopup();
         }
 
-        private void InitializeCharts()
+        base.OnClosing(e);
+    }
+
+    private void ApplySettings(AppSettings settings)
+    {
+        _updateTimer.Interval = TimeSpan.FromSeconds(settings.UpdateInterval);
+        foreach (var tile in _tiles)
         {
-            for (int i = 0; i < MaxDataPoints; i++)
-            {
-                _cpuValues.Add(0);
-                _memoryValues.Add(0);
-                _networkDownValues.Add(0);
-                _networkUpValues.Add(0);
-                _diskReadValues.Add(0);
-                _diskWriteValues.Add(0);
-                _gpuValues.Add(0);
-            }
+            tile.ApplySettings(settings);
+        }
+    }
 
-            CpuChart.Series = new ISeries[]
-            {
-                new LineSeries<double>
-                {
-                    Name = "CPU",
-                    Values = _cpuValues,
-                    GeometrySize = 0,
-                    Fill = new SolidColorPaint(new SKColor(96, 165, 250, 100)),
-                    Stroke = new SolidColorPaint(new SKColor(96, 165, 250)) { StrokeThickness = 2 },
-                    LineSmoothness = 0
-                }
-            };
-            CpuChart.YAxes = new[] { new Axis { MinLimit = 0, MaxLimit = 100, ShowSeparatorLines = false, IsVisible = false } };
-            CpuChart.XAxes = new[] { new Axis { IsVisible = false, ShowSeparatorLines = false } };
-
-            MemoryChart.Series = new ISeries[]
-            {
-                new LineSeries<double>
-                {
-                    Name = "Memory",
-                    Values = _memoryValues,
-                    GeometrySize = 0,
-                    Fill = new SolidColorPaint(new SKColor(134, 239, 172, 100)),
-                    Stroke = new SolidColorPaint(new SKColor(134, 239, 172)) { StrokeThickness = 2 },
-                    LineSmoothness = 0
-                }
-            };
-            MemoryChart.YAxes = new[] { new Axis { MinLimit = 0, MaxLimit = 100, ShowSeparatorLines = false, IsVisible = false } };
-            MemoryChart.XAxes = new[] { new Axis { IsVisible = false, ShowSeparatorLines = false } };
-
-            NetworkChart.Series = new ISeries[]
-            {
-                new LineSeries<double>
-                {
-                    Name = "Download",
-                    Values = _networkDownValues,
-                    GeometrySize = 0,
-                    Fill = new SolidColorPaint(new SKColor(251, 191, 36, 100)),
-                    Stroke = new SolidColorPaint(new SKColor(251, 191, 36)) { StrokeThickness = 2 },
-                    LineSmoothness = 0
-                },
-                new LineSeries<double>
-                {
-                    Name = "Upload",
-                    Values = _networkUpValues,
-                    GeometrySize = 0,
-                    Fill = new SolidColorPaint(new SKColor(248, 113, 113, 100)),
-                    Stroke = new SolidColorPaint(new SKColor(248, 113, 113)) { StrokeThickness = 2 },
-                    LineSmoothness = 0
-                }
-            };
-            NetworkChart.YAxes = new[] { new Axis { ShowSeparatorLines = false, IsVisible = false } };
-            NetworkChart.XAxes = new[] { new Axis { IsVisible = false, ShowSeparatorLines = false } };
-
-            DiskChart.Series = new ISeries[]
-            {
-                new LineSeries<double>
-                {
-                    Name = "Read",
-                    Values = _diskReadValues,
-                    GeometrySize = 0,
-                    Fill = new SolidColorPaint(new SKColor(196, 181, 253, 100)),
-                    Stroke = new SolidColorPaint(new SKColor(196, 181, 253)) { StrokeThickness = 2 },
-                    LineSmoothness = 0
-                },
-                new LineSeries<double>
-                {
-                    Name = "Write",
-                    Values = _diskWriteValues,
-                    GeometrySize = 0,
-                    Fill = new SolidColorPaint(new SKColor(251, 146, 60, 100)),
-                    Stroke = new SolidColorPaint(new SKColor(251, 146, 60)) { StrokeThickness = 2 },
-                    LineSmoothness = 0
-                }
-            };
-            DiskChart.YAxes = new[] { new Axis { ShowSeparatorLines = false, IsVisible = false } };
-            DiskChart.XAxes = new[] { new Axis { IsVisible = false, ShowSeparatorLines = false } };
-
-            GpuChart.Series = new ISeries[]
-            {
-                new LineSeries<double>
-                {
-                    Name = "GPU",
-                    Values = _gpuValues,
-                    GeometrySize = 0,
-                    Fill = new SolidColorPaint(new SKColor(56, 189, 248, 100)),
-                    Stroke = new SolidColorPaint(new SKColor(56, 189, 248)) { StrokeThickness = 2 },
-                    LineSmoothness = 0
-                }
-            };
-            GpuChart.YAxes = new[] { new Axis { MinLimit = 0, MaxLimit = 100, ShowSeparatorLines = false, IsVisible = false } };
-            GpuChart.XAxes = new[] { new Axis { IsVisible = false, ShowSeparatorLines = false } };
+    private async void UpdateTimer_Tick(object? sender, EventArgs e)
+    {
+        // Sampling runs off the UI thread; skip the tick if the last one has not finished.
+        if (_isSampling)
+        {
+            return;
         }
 
-        private void UpdateTimer_Tick(object sender, EventArgs e)
+        _isSampling = true;
+        try
         {
-            var metrics = _metricsService.GetCurrentMetrics();
-
-            AddDataPoint(_cpuValues, metrics.CpuUsage);
-            AddDataPoint(_memoryValues, metrics.MemoryUsage);
-            AddDataPoint(_networkDownValues, metrics.NetworkDownload);
-            AddDataPoint(_networkUpValues, metrics.NetworkUpload);
-            AddDataPoint(_diskReadValues, metrics.DiskRead);
-            AddDataPoint(_diskWriteValues, metrics.DiskWrite);
-            AddDataPoint(_gpuValues, metrics.GpuUsage);
-
-            CpuText.Text = $"{metrics.CpuUsage:F1}%";
-            MemoryText.Text = $"{metrics.MemoryUsage:F1}% ({FormatBytes(metrics.MemoryUsedBytes)} / {FormatBytes(metrics.MemoryTotalBytes)})";
-            NetworkText.Text = $"↓ {FormatBytes(metrics.NetworkDownload)}/s  ↑ {FormatBytes(metrics.NetworkUpload)}/s";
-            DiskText.Text = $"{metrics.DiskUsage:F1}%  Read: {FormatBytes(metrics.DiskRead)}/s  Write: {FormatBytes(metrics.DiskWrite)}/s";
-            GpuText.Text = $"{metrics.GpuUsage:F1}%";
-            GpuDebugText.Text = $"LUID: {metrics.GpuAdapterLuid ?? "n/a"}  VRAM: {FormatBytes(metrics.GpuDedicatedUsageBytes)}";
-            
-            UpdateTimeText.Text = $"Last updated: {DateTime.Now:HH:mm:ss}";
-
-            UpdateTrayIconWithStats(metrics);
-            UpdateTaskbarButtonIcon(metrics);
-        }
-
-        private void AddDataPoint(ObservableCollection<double> values, double value)
-        {
-            values.Add(value);
-            if (values.Count > MaxDataPoints)
+            var metrics = await Task.Run(_metricsService.Read);
+            if (!_isExiting)
             {
-                values.RemoveAt(0);
+                Show(metrics);
             }
         }
-
-        private void UpdateTrayIconWithStats(SystemMetrics metrics)
+        catch (Exception ex)
         {
-            try
-            {
-                IntPtr iconHandle = IntPtr.Zero;
-                try
-                {
-                    using (var bitmap = new System.Drawing.Bitmap(16, 16))
-                    using (var graphics = System.Drawing.Graphics.FromImage(bitmap))
-                    {
-                        graphics.Clear(System.Drawing.Color.FromArgb(37, 37, 38));
-                        
-                        var font = new System.Drawing.Font("Arial", 7, System.Drawing.FontStyle.Bold);
-                        graphics.DrawString("SM", font, System.Drawing.Brushes.White, 1, 3);
-                        
-                        iconHandle = bitmap.GetHicon();
-                        using (var icon = System.Drawing.Icon.FromHandle(iconHandle))
-                        {
-                            TrayIcon.Icon = icon.Clone() as System.Drawing.Icon;
-                            TrayIcon.Visibility = Visibility.Visible;
-                        }
-                    }
-                }
-                finally
-                {
-                    if (iconHandle != IntPtr.Zero)
-                        DestroyIcon(iconHandle);
-                }
-            }
-            catch (Exception ex)
-            {
-                System.Diagnostics.Debug.WriteLine($"Error updating tray icon: {ex.Message}");
-            }
+            // An async void handler must not let exceptions escape.
+            Log.Error("Could not update the metrics", ex);
+        }
+        finally
+        {
+            _isSampling = false;
+        }
+    }
+
+    private void Show(SystemMetrics metrics)
+    {
+        _cpu.Push(metrics.CpuUsage);
+        _memory.Push(metrics.MemoryUsage);
+        _download.Push(metrics.NetworkDownload);
+        _upload.Push(metrics.NetworkUpload);
+        _diskRead.Push(metrics.DiskRead);
+        _diskWrite.Push(metrics.DiskWrite);
+        _gpu.Push(metrics.GpuUsage);
+
+        CpuText.Text = $"{metrics.CpuUsage:F1}%";
+        MemoryText.Text = $"{metrics.MemoryUsage:F1}% ({ByteFormatter.Format(metrics.MemoryUsedBytes)} / {ByteFormatter.Format(metrics.MemoryTotalBytes)})";
+        NetworkText.Text = $"↓ {ByteFormatter.Format(metrics.NetworkDownload)}/s  ↑ {ByteFormatter.Format(metrics.NetworkUpload)}/s";
+        DiskText.Text = $"{metrics.DiskUsage:F1}%  Read: {ByteFormatter.Format(metrics.DiskRead)}/s  Write: {ByteFormatter.Format(metrics.DiskWrite)}/s";
+        GpuText.Text = $"{metrics.GpuUsage:F1}%";
+        GpuDetailText.Text = $"{metrics.GpuName ?? "No GPU counters"}  •  {ByteFormatter.Format(metrics.GpuDedicatedUsageBytes)} dedicated memory";
+        UpdateTimeText.Text = $"Last updated: {DateTime.Now:HH:mm:ss}";
+
+        foreach (var tile in _tiles)
+        {
+            tile.Update(metrics);
+        }
+    }
+
+    private void ShowPopup()
+    {
+        _isPopupOpen = true;
+        _shownAt = DateTime.UtcNow;
+
+        Show();
+        WindowPlacement.MoveToCursorMonitorCorner(this, ScreenMargin);
+        Activate();
+        BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(200)));
+    }
+
+    private void HidePopup()
+    {
+        if (!_isPopupOpen)
+        {
+            return;
         }
 
-        private void UpdateTaskbarButtonIcon(SystemMetrics metrics)
+        _isPopupOpen = false;
+        var fade = new DoubleAnimation(0, TimeSpan.FromMilliseconds(150));
+        fade.Completed += (_, _) =>
         {
-            if (_taskbarHostWindowCpu == null || _taskbarHostWindowMem == null || _taskbarHostWindowDisk == null || _taskbarHostWindowNet == null || _taskbarHostWindowGpu == null)
-                return;
-
-            const int iconSize = 48;
-            const int maxPoints = 20;
-
-            _trayIconCpuHistory.Enqueue(metrics.CpuUsage);
-            while (_trayIconCpuHistory.Count > maxPoints)
-                _trayIconCpuHistory.Dequeue();
-
-            _trayIconMemHistory.Enqueue(metrics.MemoryUsage);
-            while (_trayIconMemHistory.Count > maxPoints)
-                _trayIconMemHistory.Dequeue();
-
-            _trayIconDiskHistory.Enqueue(Math.Clamp(metrics.DiskUsage, 0, 100));
-            while (_trayIconDiskHistory.Count > maxPoints)
-                _trayIconDiskHistory.Dequeue();
-
-            var networkActivity = metrics.NetworkDownload + metrics.NetworkUpload;
-            _trayIconNetHistory.Enqueue(networkActivity > 100 ? Math.Min(100, networkActivity / 1024) : networkActivity);
-            while (_trayIconNetHistory.Count > maxPoints)
-                _trayIconNetHistory.Dequeue();
-
-            _trayIconGpuHistory.Enqueue(metrics.GpuUsage);
-            while (_trayIconGpuHistory.Count > maxPoints)
-                _trayIconGpuHistory.Dequeue();
-
-            UpdateHostIcon(_taskbarHostWindowCpu, _trayIconCpuHistory, System.Drawing.Color.FromArgb(15, 23, 42), System.Drawing.Color.FromArgb(96, 165, 250), "CPU", iconSize);
-            UpdateHostIcon(_taskbarHostWindowMem, _trayIconMemHistory, System.Drawing.Color.FromArgb(20, 83, 45), System.Drawing.Color.FromArgb(134, 239, 172), "MEM", iconSize);
-            UpdateHostIcon(_taskbarHostWindowDisk, _trayIconDiskHistory, System.Drawing.Color.FromArgb(88, 28, 135), System.Drawing.Color.FromArgb(216, 180, 254), "DSK", iconSize);
-            UpdateHostIcon(_taskbarHostWindowNet, _trayIconNetHistory, System.Drawing.Color.FromArgb(30, 41, 59), System.Drawing.Color.FromArgb(251, 191, 36), "NET", iconSize);
-            UpdateHostIcon(_taskbarHostWindowGpu, _trayIconGpuHistory, System.Drawing.Color.FromArgb(6, 78, 59), System.Drawing.Color.FromArgb(52, 211, 153), "GPU", iconSize);
-        }
-
-        private void UpdateHostIcon(TaskbarHostWindow host, Queue<double> values, System.Drawing.Color background, System.Drawing.Color stroke, string label, int iconSize)
-        {
-            IntPtr iconHandle = IntPtr.Zero;
-            IntPtr previewHBitmap = IntPtr.Zero;
-            try
+            // The popup may have been reopened while it was fading out.
+            if (!_isPopupOpen)
             {
-                using (var bitmap = new System.Drawing.Bitmap(iconSize, iconSize))
-                using (var graphics = System.Drawing.Graphics.FromImage(bitmap))
-                using (var pen = new System.Drawing.Pen(stroke, 3))
-                using (var labelBrush = new System.Drawing.SolidBrush(System.Drawing.Color.FromArgb(245, 245, 245)))
-                using (var font = new System.Drawing.Font("Segoe UI", 6f, System.Drawing.FontStyle.Bold, System.Drawing.GraphicsUnit.Pixel))
-                {
-                    graphics.Clear(background);
-                    graphics.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
-
-                    DrawSparkline(graphics, values, pen, iconSize, 4, iconSize - 6);
-                    graphics.DrawString(label, font, labelBrush, 1, 1);
-
-                    iconHandle = bitmap.GetHicon();
-                    var source = Imaging.CreateBitmapSourceFromHIcon(iconHandle, Int32Rect.Empty, BitmapSizeOptions.FromWidthAndHeight(iconSize, iconSize));
-                    source.Freeze();
-                    host.Icon = source;
-                }
-
-                var previewSource = BuildPreviewBitmap(values, background, stroke, label, out previewHBitmap);
-                if (previewSource != null)
-                {
-                    previewSource.Freeze();
-                    host.UpdatePreviewImage(previewSource);
-                }
-            }
-            catch (Exception ex)
-            {
-                System.Diagnostics.Debug.WriteLine($"Error updating taskbar icon: {ex.Message}");
-            }
-            finally
-            {
-                if (iconHandle != IntPtr.Zero)
-                    DestroyIcon(iconHandle);
-
-                if (previewHBitmap != IntPtr.Zero)
-                    DeleteObject(previewHBitmap);
-            }
-        }
-
-        private BitmapSource BuildPreviewBitmap(Queue<double> values, System.Drawing.Color background, System.Drawing.Color stroke, string label, out IntPtr hBitmap)
-        {
-            const int previewWidth = 320;
-            const int previewHeight = 160;
-
-            hBitmap = IntPtr.Zero;
-
-            using (var bitmap = new System.Drawing.Bitmap(previewWidth, previewHeight))
-            using (var graphics = System.Drawing.Graphics.FromImage(bitmap))
-            using (var pen = new System.Drawing.Pen(stroke, 4))
-            using (var labelBrush = new System.Drawing.SolidBrush(System.Drawing.Color.FromArgb(245, 245, 245)))
-            using (var font = new System.Drawing.Font("Segoe UI", 16f, System.Drawing.FontStyle.Bold, System.Drawing.GraphicsUnit.Pixel))
-            {
-                graphics.Clear(background);
-                graphics.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
-
-                graphics.DrawString(label, font, labelBrush, 14, 10);
-                DrawSparkline(graphics, values, pen, previewWidth - 24, 50, previewHeight - 70, 12);
-
-                hBitmap = bitmap.GetHbitmap();
-return Imaging.CreateBitmapSourceFromHBitmap(hBitmap, IntPtr.Zero, Int32Rect.Empty, BitmapSizeOptions.FromWidthAndHeight(previewWidth, previewHeight));            }
-        }
-
-        private static void DrawSparkline(System.Drawing.Graphics graphics, Queue<double> values, System.Drawing.Pen pen, int width, int offsetY, int height, int offsetX = 0)
-        {
-            if (values.Count < 2)
-                return;
-
-            var points = values.ToArray();
-            var step = (float)(width - 1) / (points.Length - 1);
-            var scaleY = (float)(height - 2) / 100f;
-
-            var pathPoints = new System.Collections.Generic.List<System.Drawing.PointF>();
-            
-            for (int i = 0; i < points.Length; i++)
-            {
-                float x = offsetX + (step * i);
-                float y = offsetY + height - 1 - (float)(points[i] * scaleY);
-                pathPoints.Add(new System.Drawing.PointF(x, y));
-            }
-            
-            pathPoints.Add(new System.Drawing.PointF(offsetX + width - 1, offsetY + height - 1));
-            pathPoints.Add(new System.Drawing.PointF(offsetX, offsetY + height - 1));
-            
-            using (var fillBrush = new System.Drawing.SolidBrush(System.Drawing.Color.FromArgb(100, pen.Color)))
-            using (var path = new System.Drawing.Drawing2D.GraphicsPath())
-            {
-                path.AddPolygon(pathPoints.ToArray());
-                graphics.FillPath(fillBrush, path);
-            }
-
-            float prevX = offsetX;
-            float prevY = offsetY + height - 1 - (float)(points[0] * scaleY);
-
-            for (int i = 1; i < points.Length; i++)
-            {
-                float x = offsetX + (step * i);
-                float y = offsetY + height - 1 - (float)(points[i] * scaleY);
-                graphics.DrawLine(pen, prevX, prevY, x, y);
-                prevX = x;
-                prevY = y;
-            }
-        }
-
-        private string FormatBytes(double bytes)
-        {
-            string[] sizes = { "B", "KB", "MB", "GB", "TB" };
-            int order = 0;
-            while (bytes >= 1024 && order < sizes.Length - 1)
-            {
-                order++;
-                bytes /= 1024;
-            }
-            return $"{bytes:F2} {sizes[order]}";
-        }
-
-        private void TrayIcon_TrayLeftMouseUp(object sender, RoutedEventArgs e)
-        {
-            ToggleWindow();
-        }
-
-        private void TrayIcon_TrayMouseDoubleClick(object sender, RoutedEventArgs e)
-        {
-            ToggleWindow();
-        }
-
-        private void ToggleWindow()
-        {
-            if (_isVisible)
-            {
-                HideWindow();
-            }
-            else
-            {
-                ShowWindow();
-            }
-        }
-
-        private void ShowWindow()
-        {
-            try
-            {
-                var screen = Screen.FromPoint(System.Windows.Forms.Cursor.Position);
-                var workingArea = screen.WorkingArea;
-
-                Left = workingArea.Right - Width - 10;
-                Top = workingArea.Bottom - Height - 10;
-
-                Visibility = Visibility.Visible;
-                Show();
-                Activate();
-                Focus();
-
-                _ignoreDeactivateUntil = DateTime.UtcNow.AddMilliseconds(500);
-                
-                var fadeIn = (Storyboard)FindResource("FadeIn");
-                fadeIn?.Begin(this);
-                
-                _isVisible = true;
-            }
-            catch (Exception ex)
-            {
-                System.Diagnostics.Debug.WriteLine($"Error showing window: {ex.Message}");
-            }
-        }
-
-        private void HideWindow()
-        {
-            try
-            {
-                var fadeOut = (Storyboard)FindResource("FadeOut");
-                if (fadeOut != null)
-                {
-                    fadeOut.Completed += (s, args) =>
-                    {
-                        Hide();
-                        Visibility = Visibility.Hidden;
-                    };
-                    fadeOut.Begin(this);
-                }
-                else
-                {
-                    Hide();
-                    Visibility = Visibility.Hidden;
-                }
-                
-                _isVisible = false;
-            }
-            catch (Exception ex)
-            {
-                System.Diagnostics.Debug.WriteLine($"Error hiding window: {ex.Message}");
                 Hide();
-                Visibility = Visibility.Hidden;
-                _isVisible = false;
             }
+        };
+        BeginAnimation(OpacityProperty, fade);
+    }
+
+    private void TrayIcon_TrayLeftMouseUp(object sender, RoutedEventArgs e)
+    {
+        if (_isPopupOpen)
+        {
+            HidePopup();
+        }
+        else if (DateTime.UtcNow - _hiddenByDeactivateAt > ReopenGuard)
+        {
+            ShowPopup();
+        }
+    }
+
+    private void Window_Deactivated(object sender, EventArgs e)
+    {
+        if (!_isPopupOpen || DateTime.UtcNow - _shownAt < ReopenGuard)
+        {
+            return;
         }
 
-        private void Window_Deactivated(object sender, EventArgs e)
-        {
-            if (DateTime.UtcNow < _ignoreDeactivateUntil)
-                return;
+        _hiddenByDeactivateAt = DateTime.UtcNow;
+        HidePopup();
+    }
 
-            HideWindow();
+    private void CloseButton_Click(object sender, RoutedEventArgs e) => HidePopup();
+
+    private void MenuOpen_Click(object sender, RoutedEventArgs e) => ShowPopup();
+
+    private void TrayMenu_Opened(object sender, RoutedEventArgs e) =>
+        StartupMenuItem.IsChecked = StartupRegistration.IsEnabled();
+
+    private void MenuStartup_Click(object sender, RoutedEventArgs e)
+    {
+        if (!StartupRegistration.TrySet(StartupMenuItem.IsChecked))
+        {
+            StartupMenuItem.IsChecked = StartupRegistration.IsEnabled();
+            ShowError("Could not change the Start with Windows setting.");
+        }
+    }
+
+    private void MenuSettings_Click(object sender, RoutedEventArgs e)
+    {
+        if (_settingsWindow is not null)
+        {
+            _settingsWindow.Activate();
+            return;
         }
 
-        private void CloseButton_Click(object sender, RoutedEventArgs e)
+        HidePopup();
+        try
         {
-            HideWindow();
-        }
-
-        private void MenuOpen_Click(object sender, RoutedEventArgs e)
-        {
-            ShowWindow();
-        }
-
-        private void MenuSettings_Click(object sender, RoutedEventArgs e)
-        {
-            try
+            _settingsWindow = new SettingsWindow(_settingsService);
+            if (_settingsWindow.ShowDialog() == true)
             {
-                var settingsWindow = new SettingsWindow(_settingsService);
-
-                if (IsVisible)
-                {
-                    settingsWindow.Owner = this;
-                    settingsWindow.WindowStartupLocation = WindowStartupLocation.CenterOwner;
-                }
-                else
-                {
-                    settingsWindow.WindowStartupLocation = WindowStartupLocation.CenterScreen;
-                }
-
-                settingsWindow.ShowDialog();
-                LoadSettings();
-            }
-            catch (Exception ex)
-            {
-                System.Diagnostics.Debug.WriteLine($"Error opening settings: {ex.Message}");
-                System.Windows.MessageBox.Show($"Error opening settings: {ex.Message}", "Error", MessageBoxButton.OK, MessageBoxImage.Error);
+                ApplySettings(_settingsService.Load());
             }
         }
-
-        private void MenuResetOverlay_Click(object sender, RoutedEventArgs e)
+        catch (Exception ex)
         {
-            try
-            {
-            }
-            catch (Exception ex)
-            {
-                System.Diagnostics.Debug.WriteLine($"Error resetting overlay position: {ex.Message}");
-            }
+            Log.Error("Could not open settings", ex);
+            ShowError($"Could not open settings: {ex.Message}");
+        }
+        finally
+        {
+            _settingsWindow = null;
+        }
+    }
+
+    private static void ShowError(string message) =>
+        MessageBox.Show(message, "System Monitor", MessageBoxButton.OK, MessageBoxImage.Error);
+
+    private void MenuExit_Click(object sender, RoutedEventArgs e)
+    {
+        _isExiting = true;
+        _updateTimer.Stop();
+        foreach (var tile in _tiles)
+        {
+            tile.Close();
         }
 
-        private void MenuExit_Click(object sender, RoutedEventArgs e)
-        {
-            _updateTimer.Stop();
-            _taskbarHostWindowCpu?.Close();
-            _taskbarHostWindowMem?.Close();
-            _taskbarHostWindowDisk?.Close();
-            _taskbarHostWindowNet?.Close();
-            _taskbarHostWindowGpu?.Close();
-            TrayIcon.Dispose();
-            System.Windows.Application.Current.Shutdown();
-        }
-
-        private void LoadSettings()
-        {
-            var settings = _settingsService.LoadSettings();
-            StartupMenuItem.IsChecked = settings.StartWithWindows;
-            _updateTimer.Interval = TimeSpan.FromSeconds(settings.UpdateInterval);
-        }
-
-        protected override void OnClosed(EventArgs e)
-        {
-            TrayIcon.Dispose();
-            _taskbarHostWindowCpu?.Close();
-            _taskbarHostWindowMem?.Close();
-            _taskbarHostWindowDisk?.Close();
-            _taskbarHostWindowNet?.Close();
-            _taskbarHostWindowGpu?.Close();
-            base.OnClosed(e);
-        }
+        TrayIcon.Dispose();
+        _metricsService.Dispose();
+        Application.Current.Shutdown();
     }
 }

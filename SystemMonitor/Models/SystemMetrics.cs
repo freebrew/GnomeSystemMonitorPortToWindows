@@ -1,18 +1,18 @@
-namespace SystemMonitor.Models
+namespace SystemMonitor.Models;
+
+/// <summary>One sample. Usage values are percentages (0-100), rates are bytes per second.</summary>
+public sealed record SystemMetrics
 {
-    public class SystemMetrics
-    {
-        public double CpuUsage { get; set; }
-        public double MemoryUsage { get; set; }
-        public double GpuUsage { get; set; }
-        public string GpuAdapterLuid { get; set; }
-        public long GpuDedicatedUsageBytes { get; set; }
-        public long MemoryUsedBytes { get; set; }
-        public long MemoryTotalBytes { get; set; }
-        public double NetworkDownload { get; set; }
-        public double NetworkUpload { get; set; }
-        public double DiskUsage { get; set; }
-        public double DiskRead { get; set; }
-        public double DiskWrite { get; set; }
-    }
+    public double CpuUsage { get; init; }
+    public double MemoryUsage { get; init; }
+    public long MemoryUsedBytes { get; init; }
+    public long MemoryTotalBytes { get; init; }
+    public double NetworkDownload { get; init; }
+    public double NetworkUpload { get; init; }
+    public double DiskUsage { get; init; }
+    public double DiskRead { get; init; }
+    public double DiskWrite { get; init; }
+    public double GpuUsage { get; init; }
+    public string? GpuName { get; init; }
+    public long GpuDedicatedUsageBytes { get; init; }
 }

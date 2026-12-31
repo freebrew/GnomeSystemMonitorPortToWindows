@@ -1,58 +1,62 @@
+using System.Reflection;
 using System.Windows;
+using System.Windows.Input;
 using SystemMonitor.Models;
 using SystemMonitor.Services;
 
-namespace SystemMonitor
+namespace SystemMonitor;
+
+public partial class SettingsWindow : Window
 {
-    public partial class SettingsWindow : Window
+    private readonly SettingsService _settingsService;
+
+    internal SettingsWindow(SettingsService settingsService)
     {
-        private readonly SettingsService _settingsService;
-        private AppSettings _settings;
+        InitializeComponent();
+        _settingsService = settingsService;
 
-        public SettingsWindow(SettingsService settingsService)
+        var settings = settingsService.Load();
+        StartWithWindowsCheckBox.IsChecked = StartupRegistration.IsEnabled();
+        UpdateIntervalSlider.Value = settings.UpdateInterval;
+        ShowCpuCheckBox.IsChecked = settings.ShowCpu;
+        ShowMemoryCheckBox.IsChecked = settings.ShowMemory;
+        ShowNetworkCheckBox.IsChecked = settings.ShowNetwork;
+        ShowDiskCheckBox.IsChecked = settings.ShowDisk;
+        ShowGpuCheckBox.IsChecked = settings.ShowGpu;
+        VersionText.Text = $"Version {Assembly.GetExecutingAssembly().GetName().Version?.ToString(3)}";
+    }
+
+    private void SaveButton_Click(object sender, RoutedEventArgs e)
+    {
+        var saved = _settingsService.Save(new AppSettings
         {
-            InitializeComponent();
-            _settingsService = settingsService;
-            LoadCurrentSettings();
+            UpdateInterval = (int)UpdateIntervalSlider.Value,
+            ShowCpu = ShowCpuCheckBox.IsChecked == true,
+            ShowMemory = ShowMemoryCheckBox.IsChecked == true,
+            ShowNetwork = ShowNetworkCheckBox.IsChecked == true,
+            ShowDisk = ShowDiskCheckBox.IsChecked == true,
+            ShowGpu = ShowGpuCheckBox.IsChecked == true,
+        });
+        var startupSet = StartupRegistration.TrySet(StartWithWindowsCheckBox.IsChecked == true);
+
+        if (!saved || !startupSet)
+        {
+            MessageBox.Show(
+                this,
+                $"Some settings could not be saved. Details are in {Log.FilePath}",
+                "System Monitor",
+                MessageBoxButton.OK,
+                MessageBoxImage.Error);
         }
 
-        private void LoadCurrentSettings()
+        // If the file was written, the app must apply it even when the startup entry failed.
+        if (saved)
         {
-            _settings = _settingsService.LoadSettings();
-            
-            StartWithWindowsCheckBox.IsChecked = _settings.StartWithWindows;
-            UpdateIntervalSlider.Value = _settings.UpdateInterval;
-            ShowCpuCheckBox.IsChecked = _settings.ShowCpu;
-            ShowMemoryCheckBox.IsChecked = _settings.ShowMemory;
-            ShowNetworkCheckBox.IsChecked = _settings.ShowNetwork;
-            ShowDiskCheckBox.IsChecked = _settings.ShowDisk;
-        }
-
-        private void SaveButton_Click(object sender, RoutedEventArgs e)
-        {
-            _settings.StartWithWindows = StartWithWindowsCheckBox.IsChecked ?? false;
-            _settings.UpdateInterval = (int)UpdateIntervalSlider.Value;
-            _settings.ShowCpu = ShowCpuCheckBox.IsChecked ?? true;
-            _settings.ShowMemory = ShowMemoryCheckBox.IsChecked ?? true;
-            _settings.ShowNetwork = ShowNetworkCheckBox.IsChecked ?? true;
-            _settings.ShowDisk = ShowDiskCheckBox.IsChecked ?? true;
-
-            _settingsService.SaveSettings(_settings);
-            
             DialogResult = true;
-            Close();
-        }
-
-        private void CancelButton_Click(object sender, RoutedEventArgs e)
-        {
-            DialogResult = false;
-            Close();
-        }
-
-        private void CloseButton_Click(object sender, RoutedEventArgs e)
-        {
-            DialogResult = false;
-            Close();
         }
     }
+
+    private void CloseButton_Click(object sender, RoutedEventArgs e) => DialogResult = false;
+
+    private void TitleBar_MouseLeftButtonDown(object sender, MouseButtonEventArgs e) => DragMove();
 }
